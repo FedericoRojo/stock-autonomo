@@ -7,6 +7,12 @@ signifique algo.
 Es el módulo más abajo de todos: no importa nada del proyecto, y lo importan
 tanto la capa de encabezados como la de normalización de valores y la de
 comparación contra el ground truth.
+
+Las tres funciones son el mismo gesto con distinta intensidad, y esa escala es
+la razón de que estén juntas: `colapsar_espacios` sólo ordena los blancos y no
+pierde nada, `sin_acentos` tira los diacríticos, `clave` tira todo lo que no
+sea letra o dígito. Cuanto más abajo en la lista, más agresiva la función y
+menos sirve lo que devuelve para otra cosa que no sea comparar.
 """
 
 from __future__ import annotations
@@ -14,7 +20,19 @@ from __future__ import annotations
 import re
 import unicodedata
 
-__all__ = ["sin_acentos", "clave"]
+__all__ = ["colapsar_espacios", "sin_acentos", "clave"]
+
+
+def colapsar_espacios(s) -> str:
+    """Un solo espacio entre palabras, ninguno en los bordes.
+
+    El OCR parte y pega las cajas con espacios de más, y los saltos de línea
+    entran en los valores que se copian a mano en el ground truth. Es la única
+    de las tres que no destruye información: 'Papel   A4\n' → 'Papel A4' se
+    puede seguir mostrando en pantalla, y por eso es la que usa `a_texto` para
+    guardar en el documento canónico.
+    """
+    return re.sub(r"\s+", " ", str(s)).strip()
 
 
 def sin_acentos(s: str) -> str:

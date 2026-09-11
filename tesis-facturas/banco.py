@@ -3,6 +3,11 @@
 Levanta salidas de OCR ya guardadas, las pasa por el agrupado y la
 estandarización, y las compara contra los ground truth normalizados.
 
+Es además la fachada del lado de la medición: `test_estandarizar.py` importa el
+paso 5 desde acá y no de los módulos sueltos, de la misma forma en que el
+notebook lo importa desde `pipeline.py`. Dos fachadas, una por cada cosa que se
+hace con el pipeline: correrlo y medirlo.
+
     python3 banco.py            # resumen de las 5
     python3 banco.py factura2   # detalle de una
 
@@ -26,10 +31,32 @@ from pathlib import Path
 
 import pandas as pd
 
-from esquema import (CAMPOS_ESENCIALES, EXCLUIDAS_ITEMS, comparar_items,
-                     desde_filas, desde_ground_truth, guardar_doc,
-                     validar_aritmetica)
+from encabezado import elegir_encabezado, mapear_encabezado
+from esquema import CAMPOS_ESENCIALES, CAMPOS_ITEM, guardar_doc
+from evaluacion import comparar_items, validar_aritmetica
+from ground_truth import EXCLUIDAS_ITEMS, desde_ground_truth
+from items import desde_filas, estandarizar
 from pipeline import agrupar_filas, cargar_ocr_json, imprimir_avisos
+
+# La fachada del lado de la medición, igual que `pipeline.py` lo es del lado de
+# la extracción. El paso 5 vive repartido en seis módulos chicos —cada uno con
+# una sola razón para cambiar— y ni este archivo ni `test_estandarizar.py`
+# tienen por qué saber en cuál de ellos quedó cada nombre: un campo que se mueve
+# de `esquema` a `items` se arregla acá, en una línea, y no en cada consumidor.
+# Lo que está en `__all__` es el contrato de lo que se puede medir y probar.
+__all__ = [
+    # de este archivo: la corrida sobre el corpus real
+    "facturas", "procesar", "resumen", "detalle",
+    "DIR_OCR", "DIR_GT", "DIR_SALIDA",
+    # el paso 5, para probarlo con filas sintéticas
+    "desde_filas", "estandarizar", "desde_ground_truth",
+    "elegir_encabezado", "mapear_encabezado",
+    "CAMPOS_ITEM", "CAMPOS_ESENCIALES", "EXCLUIDAS_ITEMS",
+    # medición
+    "comparar_items", "validar_aritmetica", "guardar_doc",
+    # replay de OCR guardado
+    "agrupar_filas", "cargar_ocr_json", "imprimir_avisos",
+]
 
 # Las salidas de OCR viven afuera del repo, una carpeta por corrida
 # (`respuestaGenerada1`, y las que vengan). Las variables de entorno permiten

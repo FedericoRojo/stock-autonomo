@@ -29,25 +29,38 @@ sabe de facturas.
 | `imagen.py` | **Los píxeles antes del OCR**: orientación (EXIF), enderezado, recorte + zoom + borde. Dueño de `recortes/`. |
 | `ocr.py` | PaddleOCR, y nada más. Lo único que importa `paddleocr`. |
 | `filas.py` | **Qué cajas son el mismo renglón**: inclinación residual, paso entre filas, agrupado. Geometría pura, sin paddle. |
-| `esquema.py` | **Dónde empieza** cada columna: la grilla se descubre de los datos, no de los títulos. Y el esquema canónico del documento. |
-| `encabezado.py` | **Cómo se llama** cada columna: `ARTICULO`→`codigo`, `CANT.`→`cantidad`. Sin coordenadas. |
+| `grilla.py` | **Dónde empieza** cada columna: la grilla se descubre de los datos, no de los títulos. Geometría, sin vocabulario. |
+| `encabezado.py` | **Cómo se llama** cada columna: `ARTICULO`→`codigo`, `CANT.`→`cantidad`. Vocabulario, sin coordenadas. |
+| `items.py` | El casamiento de los dos anteriores: filas con coordenadas → items nombrados. Es el único que conoce a la geometría y al vocabulario. |
+| `esquema.py` | El **formato canónico** del documento: el molde, los nombres de los campos, y cómo guardarlo. Sin lógica. |
+| `valores.py` | Un valor crudo → un valor comparable: números, fechas, CUIT. El `5,829.97` que el OCR imprime al revés se arregla acá. |
+| `ground_truth.py` | Los `.json` cargados a mano → el esquema canónico, por tabla de alias explícita. No sabe que existe un pipeline. |
+| `evaluacion.py` | Cuán bien salió: aritmética por línea (sin ground truth) y comparación campo a campo (con él). |
+| `llm_encabezado.py` | El nivel 2: los títulos de columna resueltos por un LLM, cuando el vocabulario no alcanzó. ~100 tokens, sólo el encabezado. |
 | `texto.py` | Primitivas de comparación de strings. No sabe de nada. |
 | `diagnostico.py` | Herramientas para mirar qué pasó cuando algo sale mal. Nada de esto corre en el camino normal. |
-| `banco.py` | Medición contra ground truth, replayeando salidas de OCR guardadas. |
+| `banco.py` | **Fachada del lado de la medición.** Corre el corpus contra el ground truth replayeando OCR guardado, y es por donde el test entra al paso 5. |
 | `test_estandarizar.py` | Pruebas del paso 5 con filas sintéticas. |
 | `notebooks/factura_a_tabla.ipynb` | Notebook flaco: orquesta y muestra resultados. |
 | `requirements.txt` | Dependencias. |
 | `data/` | Facturas de prueba y salidas de OCR guardadas (ignoradas por git). |
 | `recortes/` | Recortes que devuelve el paso 1, para revisar o descargar (ignorada por git). |
 
-`esquema.py`, `encabezado.py`, `texto.py` y `filas.py` no importan `paddleocr` ni
-`openai` a propósito: del agrupado en adelante, todo se prueba y se mide sin GPU
+Del paso 5 entero —`esquema`, `valores`, `grilla`, `encabezado`, `items`,
+`ground_truth`, `evaluacion`— más `texto` y `filas`, ninguno importa `paddleocr`
+ni `openai` a propósito: del agrupado en adelante, todo se prueba y se mide sin GPU
 y sin API key, replayeando salidas de OCR guardadas. `ocr.py` importa paddle
 adentro de `get_ocr`, así que ni siquiera él lo arrastra al importarse.
 
 Las dependencias van en una sola dirección: `vision`, `imagen`, `ocr` y `filas`
 no importan nada del repo; `diagnostico` usa a los tres primeros; `pipeline` los
-usa a todos. No hay ciclos.
+usa a todos. En el paso 5 la dirección es `texto` → `esquema`/`valores` →
+`grilla`/`encabezado` → `items` → las dos fachadas. No hay ciclos.
+
+Hay dos fachadas y no una, porque con el pipeline se hacen dos cosas distintas:
+`pipeline.py` es por donde se lo **corre** (lo usa el notebook) y `banco.py` es
+por donde se lo **mide** (lo usa `test_estandarizar.py`). Ninguna tiene lógica
+propia más allá de encadenar pasos.
 
 ## Flujo de trabajo
 
@@ -61,7 +74,7 @@ editar los .py  →  commit + push  →  en Colab: !git pull + correr la celda d
 
 Sin descargar ni volver a subir el `.ipynb`. La celda de import recarga los
 módulos en orden de dependencia y con `pipeline` último; sin eso, un cambio en
-`esquema.py` no se vería aunque el `git pull` lo haya traído, y `pipeline` —que
+`grilla.py` no se vería aunque el `git pull` lo haya traído, y `pipeline` —que
 es una fachada— se quedaría con los nombres viejos.
 
 ## Correr en Colab

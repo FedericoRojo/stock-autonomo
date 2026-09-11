@@ -15,9 +15,12 @@ sin tocar el código que se está probando.
 
 import sys
 
-from esquema import (CAMPOS_ITEM, comparar_items, desde_filas, desde_ground_truth,
-                     elegir_encabezado, estandarizar, mapear_encabezado,
-                     validar_aritmetica)
+# Todo el paso 5 entra por `banco`, que es la fachada del lado de la medición.
+# Así este archivo no depende de en cuál de los módulos chicos quedó cada
+# nombre: si `desde_filas` se muda de `items` a otro lado, el test no se entera.
+from banco import (CAMPOS_ITEM, comparar_items, desde_filas, desde_ground_truth,
+                   elegir_encabezado, estandarizar, mapear_encabezado,
+                   validar_aritmetica)
 
 FALLOS = []
 

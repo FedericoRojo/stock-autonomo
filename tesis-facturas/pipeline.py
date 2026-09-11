@@ -34,8 +34,11 @@ que el notebook siga tocando un módulo solo. La lógica vive en:
     ocr.py          PaddleOCR (lo único que importa paddle)
     filas.py        cajas con coordenadas → filas
     diagnostico.py  herramientas para mirar qué pasó cuando algo sale mal
-    esquema.py      dónde empieza cada columna + el esquema canónico (paso 5)
-    encabezado.py   cómo se llama cada columna (paso 5)
+    esquema.py      el formato canónico del documento (paso 5)
+    grilla.py       dónde empieza cada columna — geometría (paso 5)
+    encabezado.py   cómo se llama cada columna — vocabulario (paso 5)
+    items.py        filas → items: casa la grilla con los nombres (paso 5)
+    evaluacion.py   aritmética y comparación contra el ground truth
 
 Si vas a cambiar un umbral o un default, el lugar es el módulo, no este archivo.
 """
@@ -62,13 +65,15 @@ from ocr import (UNCLIP_DEFAULT, cargar_ocr_json, get_ocr, ocr_tabla,
 from vision import (BASE_URL, MODELO_VISION, PROMPT_BBOX, TablaBBox,
                     detectar_tabla, get_client)
 
-# El paso 5 vive afuera: `esquema` y `encabezado` no dependen de paddle ni de
-# openai, y así se pueden probar y medir sin GPU ni API key. Se importa el
-# módulo, no sus funciones: en Colab un `reload(esquema)` después de un git pull
-# se ve desde acá sin tener que recargar también `pipeline`.
-# No hay ciclo: `esquema` le pide `get_client` a `vision`, que no importa nada
-# del repo.
+# El paso 5 vive afuera: ninguno de sus módulos depende de paddle ni de openai,
+# y así se pueden probar y medir sin GPU ni API key. Se importan los módulos, no
+# sus funciones: en Colab un `reload(items)` después de un git pull se ve desde
+# acá sin tener que recargar también `pipeline`.
+# No hay ciclo: el único que habla con la API es `llm_encabezado`, y le pide
+# `get_client` a `vision` con un import tardío, adentro de la función.
 import esquema
+import evaluacion
+import items
 
 # La superficie pública, explícita: son re-exports, así que sin esto cualquier
 # linter los marca como imports sin usar. Sirve además como contrato — lo que
@@ -140,15 +145,15 @@ def preparar_tabla(
 # --------------------------------------------------------------------------
 # Paso 5 — filas → items nombrados
 # --------------------------------------------------------------------------
-# Fachada. La lógica está en `esquema.py` (dónde empieza cada columna: geometría
-# descubierta de los datos) y en `encabezado.py` (cómo se llama cada columna:
-# vocabulario, sin coordenadas). Acá sólo se re-exporta, para que el notebook
-# siga tocando un módulo solo.
+# Fachada. La lógica está repartida en `grilla.py` (dónde empieza cada columna:
+# geometría descubierta de los datos), `encabezado.py` (cómo se llama cada
+# columna: vocabulario, sin coordenadas) e `items.py` (el que casa a los dos).
+# Acá sólo se re-exporta, para que el notebook siga tocando un módulo solo.
 
 def estandarizar(filas: list[list[dict]], usar_llm: bool = False, **kw):
     """Filas → (doc, avisos). El doc trae los items ya nombrados.
 
-    OJO con el default: `esquema.estandarizar` viene con `usar_llm=True` y acá
+    OJO con el default: `items.estandarizar` viene con `usar_llm=True` y acá
     se invierte a propósito. Este es el camino del notebook y tiene que ser
     offline y determinista; el LLM de encabezado (una llamada de red, sobre los
     títulos y nada más) se pide explícitamente con `usar_llm=True`, y en los
@@ -158,7 +163,7 @@ def estandarizar(filas: list[list[dict]], usar_llm: bool = False, **kw):
     descartaron por no parecer items y las celdas con dos valores. Se lee cómodo
     con `imprimir_avisos`.
     """
-    return esquema.estandarizar(filas, usar_llm=usar_llm, **kw)
+    return items.estandarizar(filas, usar_llm=usar_llm, **kw)
 
 
 def items_a_dataframe(doc: dict) -> pd.DataFrame:
@@ -186,7 +191,7 @@ def validar_aritmetica(doc: dict, tol_rel: float = 0.01) -> pd.DataFrame:
     Es la única validación que no necesita ground truth, y la red que atrapa
     una columna bien mapeada con el número equivocado.
     """
-    return esquema.validar_aritmetica(doc, tol_rel=tol_rel)
+    return evaluacion.validar_aritmetica(doc, tol_rel=tol_rel)
 
 
 def imprimir_avisos(avisos: dict, max_lineas: int = 8) -> None:
