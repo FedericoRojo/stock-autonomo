@@ -33,7 +33,7 @@ import pandas as pd
 
 from encabezado import elegir_encabezado, mapear_encabezado
 from esquema import CAMPOS_ESENCIALES, CAMPOS_ITEM, guardar_doc
-from evaluacion import comparar_items, validar_aritmetica
+from evaluacion import comparar_items, validar_aritmetica, validar_totales
 from ground_truth import EXCLUIDAS_ITEMS, desde_ground_truth
 from items import desde_filas, estandarizar
 from pipeline import agrupar_filas, cargar_ocr_json, imprimir_avisos
@@ -53,7 +53,7 @@ __all__ = [
     "elegir_encabezado", "mapear_encabezado",
     "CAMPOS_ITEM", "CAMPOS_ESENCIALES", "EXCLUIDAS_ITEMS",
     # medición
-    "comparar_items", "validar_aritmetica", "guardar_doc",
+    "comparar_items", "validar_aritmetica", "validar_totales", "guardar_doc",
     # replay de OCR guardado
     "agrupar_filas", "cargar_ocr_json", "imprimir_avisos",
 ]

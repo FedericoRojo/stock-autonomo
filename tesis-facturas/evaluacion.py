@@ -5,14 +5,15 @@ tolerancia — mayúsculas, acentos, espacios — es trabajo de este módulo, y 
 ninguno de los otros: mezclarlo con la normalización haría que el documento
 canónico guardara valores ya deformados para una comparación puntual.
 
-Dos preguntas, una barata y otra cara:
+Tres preguntas, dos baratas y una cara:
 
     validar_aritmetica(doc)              ¿cierra cantidad x precio = importe?
+    validar_totales(doc)                 ¿la suma de los items da el total?
     comparar_items(doc, doc_truth)       ¿coincide con lo que dice el papel?
 
-La primera no necesita ground truth: sirve para ver dónde está roto el pipeline
-antes de compararlo contra nada. La segunda es la que produce los números de la
-tesis.
+Las dos primeras no necesitan ground truth: se contestan mirando un documento
+solo, y sirven para ver dónde está roto el pipeline antes de compararlo contra
+nada. La tercera es la que produce los números de la tesis.
 """
 
 from __future__ import annotations
@@ -22,7 +23,7 @@ import pandas as pd
 from esquema import CAMPOS_ESENCIALES, ITEM_NUMERICOS
 from texto import colapsar_espacios, sin_acentos
 
-__all__ = ["validar_aritmetica", "comparar_items"]
+__all__ = ["validar_aritmetica", "validar_totales", "comparar_items"]
 
 
 def validar_aritmetica(doc: dict, tol_rel: float = 0.01) -> pd.DataFrame:
@@ -50,6 +51,82 @@ def validar_aritmetica(doc: dict, tol_rel: float = 0.01) -> pd.DataFrame:
                       "precio": precio, "importe": imp, "esperado": esperado,
                       "dif": dif, "estado": estado})
     return pd.DataFrame(filas)
+
+
+def validar_totales(doc: dict, tol_abs: float = 1.0,
+                    tol_rel: float = 0.005) -> dict:
+    """¿La suma de los items da el total? Y si no, ¿es por el IVA?
+
+    Contesta la identidad del recuadro de totales:
+
+        neto  = suma_de_items - descuento
+        total = neto + iva + percepciones
+
+    y el caso en que los precios ya vienen con el IVA adentro (`iva_incluido`),
+    donde el IVA no se suma de nuevo porque ya está contado en cada línea.
+
+    Para qué sirve, más allá de validar una factura suelta: cuando se crucen
+    este pipeline y el pipeline LLM, va a haber diferencias del 21% que NO son
+    errores de lectura sino los dos lados mirando distinto lado del IVA. El
+    `dif_pct` de acá es lo que permite distinguir "leyó mal un número" de "leyó
+    bien el otro precio": una diferencia que cae en el 21% (o en el 10,5%) con
+    los dos netos sanos es un desacuerdo de convención, no de OCR.
+
+    La tolerancia es absoluta y relativa a la vez porque las dos fallan solas:
+    el subtotal impreso viene redondeado contra la suma real de las líneas
+    (factura1 se lleva 0,77; factura6, 0,80) y eso no escala con el monto, pero
+    un error de OCR en una factura de seis cifras sí.
+    """
+    t = doc["totales"]
+    importes = [it["importe"] for it in doc["items"] if it["importe"] is not None]
+    suma = round(sum(importes), 2) if importes else None
+    faltan = len(doc["items"]) - len(importes)
+
+    def cerca(a, b):
+        return abs(a - b) <= max(tol_abs, tol_rel * abs(b or 1))
+
+    neto_esperado = None
+    if suma is not None:
+        neto_esperado = round(suma - (t["descuento"] or 0), 2)
+
+    # Con el IVA adentro de los precios, el total ya lo trae contado: sumarlo
+    # otra vez daría 21% de más, que es exactamente el error que este campo
+    # existe para no cometer.
+    base = neto_esperado if t["neto"] is None else t["neto"]
+    total_esperado = None
+    if base is not None:
+        total_esperado = round(
+            base + (0 if t["iva_incluido"] else (t["iva"] or 0))
+            + (t["percepciones"] or 0), 2)
+
+    dif = (round(doc["totales"]["total"] - total_esperado, 2)
+           if t["total"] is not None and total_esperado is not None else None)
+    dif_pct = (round(100 * dif / total_esperado, 2)
+               if dif is not None and total_esperado else None)
+
+    if t["total"] is None or total_esperado is None or faltan:
+        estado = "incompleta"
+    elif cerca(t["total"], total_esperado):
+        estado = "ok"
+    else:
+        estado = "falla"
+
+    return {
+        "suma_items": suma,
+        "items_sin_importe": faltan,
+        "neto": t["neto"],
+        "neto_esperado": neto_esperado,
+        "dif_neto": (round(t["neto"] - neto_esperado, 2)
+                     if t["neto"] is not None and neto_esperado is not None
+                     else None),
+        "iva": t["iva"],
+        "iva_incluido": t["iva_incluido"],
+        "total": t["total"],
+        "total_esperado": total_esperado,
+        "dif": dif,
+        "dif_pct": dif_pct,
+        "estado": estado,
+    }
 
 
 def _comparable(campo: str, v):

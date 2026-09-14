@@ -1,7 +1,7 @@
 """valores.py — un valor crudo → un valor comparable.
 
 Acá vive el único trabajo de normalización que el esquema canónico hace sobre
-los valores: números, fechas y CUIT. Nada más. Comparar con tolerancia
+los valores: números. Nada más. Comparar con tolerancia
 —mayúsculas, acentos, espacios— es trabajo de `evaluacion.py`, no de este
 módulo: el documento canónico guarda los valores lo más cerca posible de la
 fuente.
@@ -27,7 +27,11 @@ import re
 
 from texto import colapsar_espacios
 
-__all__ = ["a_texto", "a_numero", "a_fecha", "a_cuit", "a_numero_suelto"]
+# Hubo también `a_fecha` y `a_cuit`, para normalizar la fecha de emisión y los
+# CUIT del emisor y del cliente. Se fueron con el recorte del esquema a
+# `items` + `totales`: no quedó un solo campo de fecha ni de CUIT que comparar,
+# y un conversor sin llamadores es una promesa de que algo lo usa.
+__all__ = ["a_texto", "a_numero", "a_numero_suelto"]
 
 
 def a_texto(v):
@@ -136,29 +140,3 @@ def a_numero_suelto(texto: str):
         if v is not None:
             return v
     return None
-
-
-# ------------------------------------------------------ fechas y CUIT ---
-
-_RE_FECHA = re.compile(r"^(\d{1,2})[/\-.](\d{1,2})[/\-.](\d{2,4})$")
-
-
-def a_fecha(v):
-    """Fecha → DD/MM/AAAA. Deja pasar cualquier cosa que no reconozca."""
-    s = a_texto(v)
-    if not s:
-        return None
-    m = _RE_FECHA.match(s)
-    if not m:
-        return s                      # "02/2012", "11/11/96" parcial, etc.
-    d, mes, a = m.groups()
-    return f"{int(d):02d}/{int(mes):02d}/{a}"
-
-
-def a_cuit(v):
-    """CUIT → 99-99999999-9. Unifica '20123456786' con '20-12345678-6'."""
-    s = a_texto(v)
-    if not s:
-        return None
-    d = re.sub(r"\D", "", s)
-    return f"{d[:2]}-{d[2:10]}-{d[10]}" if len(d) == 11 else s

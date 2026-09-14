@@ -2,15 +2,14 @@
 
 El problema que resuelve
 ------------------------
-Los seis .json de `imagenes/` se cargaron a mano, uno por uno, y cada uno usa
-sus propios nombres y su propia jerarquía para las mismas cosas:
+Los .json de `imagenes/` se cargaron a mano, uno por uno, y cada uno usa sus
+propios nombres para las mismas cosas:
 
-    factura1  comprobante.numero = "0012-00004186"   items[].producto
-    factura2  documento.numero   = "00077735"        items[].descripcion
-    factura3  numero             = "00432864"        detalle[]
-    factura4  comprobante.numero = "00024579"        items[].descripcion
-    factura5  comprobante.numero = "0005-00011132"   items[].descripcion
-    factura6  factura.numero     = "00386066"        items[].descripcion
+    factura1  items[].producto     items[].neto_total
+    factura2  items[].descripcion  items[].importe      (y el código en `articulo`)
+    factura4  items[].descripcion  items[].importe
+    factura5  items[].descripcion  items[].total
+    factura6  items[].descripcion  items[].importe
 
 Así no se puede medir nada: cualquier comparación campo a campo estaría
 midiendo la variación de quien cargó el JSON, no la del pipeline. Este módulo
@@ -20,6 +19,24 @@ define UN esquema canónico, y las dos puntas se traducen a él:
     la salida del pipeline → items.desde_filas / items.estandarizar
 
 y recién entonces la comparación (`evaluacion.comparar_items`) es posible.
+
+Por qué sólo `items` y `totales`
+--------------------------------
+`items` es el producto: es lo que se va a cargar al sistema, y es lo único que
+el pipeline geométrico extrae. Las cabeceras —emisor, cliente, CAE, número de
+comprobante— estuvieron en el esquema mientras el ground truth las traía, pero
+ningún módulo las llenaba ni las leía: eran peso muerto que inflaba el informe
+de campos vacíos con filas que nunca iban a completarse.
+
+`totales` no es un producto: es un verificador. Sirve para una sola pregunta,
+que se contesta sin comparar contra nada:
+
+    total = (suma_de_items - descuento) + iva + percepciones
+
+y para el flag `iva_incluido`, que dice si los precios de los items ya traen el
+IVA adentro. Ese flag es lo que va a evitar el falso positivo cuando se cruce
+este pipeline con el pipeline LLM: si uno de los dos lee precios con IVA y el
+otro sin, la diferencia va a ser de 21% y no va a ser un error de lectura.
 
 Acá no hay lógica de traducción ni de geometría: sólo el molde, los nombres de
 los campos y las dos formas de sacar un documento canónico del programa (a un
@@ -40,18 +57,12 @@ __all__ = [
     "documento_vacio", "items_a_dataframe", "guardar_doc",
 ]
 
+# `neto` es la base gravada: la suma de los items YA descontado el descuento
+# global. Guardarla así —y no la suma bruta, que sale de los items mismos— es
+# lo que hace que la identidad de verificación cierre en una sola línea.
 ESQUEMA = {
-    "comprobante": ["clase", "letra", "codigo", "punto_venta", "numero",
-                    "fecha", "hora", "hoja"],
-    "emisor": ["razon_social", "nombre_fantasia", "domicilio", "localidad",
-               "cuit", "iibb", "condicion_iva", "inicio_actividades",
-               "telefono", "email", "fax", "web", "codigo_postal"],
-    "cliente": ["nombre", "domicilio", "localidad", "cuit", "codigo",
-                "condicion_iva", "condicion_venta"],
-    "totales": ["neto", "descuento", "subtotal", "iva", "iva_10_5", "iva_pct",
-                "percepciones", "total"],
-    "cae": ["numero", "vencimiento"],
-    "otros": ["vendedor", "codigo_barras", "observaciones", "total_en_letras"],
+    "totales": ["neto", "descuento", "iva", "percepciones", "total",
+                "iva_incluido"],
 }
 
 CAMPOS_ITEM = ["codigo", "descripcion", "cantidad", "unidad", "precio_unitario",
@@ -64,9 +75,9 @@ CAMPOS_ESENCIALES = ("codigo", "descripcion", "cantidad", "precio_unitario",
                      "importe")
 
 # Campos que son numéricos: se pasan por `valores.a_numero` al normalizar.
+# `iva_incluido` queda afuera a propósito: es un booleano, no un importe.
 CAMPOS_NUMERICOS = {
-    ("totales", "neto"), ("totales", "descuento"), ("totales", "subtotal"),
-    ("totales", "iva"), ("totales", "iva_10_5"), ("totales", "iva_pct"),
+    ("totales", "neto"), ("totales", "descuento"), ("totales", "iva"),
     ("totales", "percepciones"), ("totales", "total"),
 }
 ITEM_NUMERICOS = {"cantidad", "precio_unitario", "descuento_pct", "importe"}

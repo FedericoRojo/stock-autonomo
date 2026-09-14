@@ -32,10 +32,10 @@ sabe de facturas.
 | `grilla.py` | **Dónde empieza** cada columna: la grilla se descubre de los datos, no de los títulos. Geometría, sin vocabulario. |
 | `encabezado.py` | **Cómo se llama** cada columna: `ARTICULO`→`codigo`, `CANT.`→`cantidad`. Vocabulario, sin coordenadas. |
 | `items.py` | El casamiento de los dos anteriores: filas con coordenadas → items nombrados. Es el único que conoce a la geometría y al vocabulario. |
-| `esquema.py` | El **formato canónico** del documento: el molde, los nombres de los campos, y cómo guardarlo. Sin lógica. |
-| `valores.py` | Un valor crudo → un valor comparable: números, fechas, CUIT. El `5,829.97` que el OCR imprime al revés se arregla acá. |
+| `esquema.py` | El **formato canónico** del documento: `items` (el producto) y `totales` (el verificador), y cómo guardarlo. Sin lógica. |
+| `valores.py` | Un valor crudo → un valor comparable: números. El `5,829.97` que el OCR imprime al revés se arregla acá. |
 | `ground_truth.py` | Los `.json` cargados a mano → el esquema canónico, por tabla de alias explícita. No sabe que existe un pipeline. |
-| `evaluacion.py` | Cuán bien salió: aritmética por línea (sin ground truth) y comparación campo a campo (con él). |
+| `evaluacion.py` | Cuán bien salió: aritmética por línea y cierre de totales (sin ground truth), y comparación campo a campo (con él). |
 | `llm_encabezado.py` | El nivel 2: los títulos de columna resueltos por un LLM, cuando el vocabulario no alcanzó. ~100 tokens, sólo el encabezado. |
 | `texto.py` | Primitivas de comparación de strings. No sabe de nada. |
 | `diagnostico.py` | Herramientas para mirar qué pasó cuando algo sale mal. Nada de esto corre en el camino normal. |

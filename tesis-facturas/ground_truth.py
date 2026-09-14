@@ -5,17 +5,22 @@ los traduce al molde de `esquema.py`. No sabe que existe un pipeline, no importa
 numpy y no toca una coordenada. Se podría borrar el pipeline entero y esto
 seguiría teniendo sentido.
 
-Dos decisiones de diseño que conviene tener presentes:
+Tres decisiones de diseño que conviene tener presentes:
 
-1. La traducción es explícita, por tabla de alias. No se adivina por parecido.
+1. Sólo se traducen `items` y `totales`. Los .json traían también emisor,
+   cliente, CAE y número de comprobante, y este módulo los mapeaba a un esquema
+   que ningún otro módulo llenaba ni leía. Ver el encabezado de `esquema.py`:
+   `items` es el producto, `totales` es el verificador, el resto era peso muerto.
+
+2. La traducción es explícita, por tabla de alias. No se adivina por parecido.
    Si un campo del ground truth no tiene alias, NO se pierde en silencio:
    aparece en `avisos["sin_mapear"]`. Un normalizador que descarta callado es
    peor que no tener normalizador.
 
-2. El esquema guarda los valores lo más cerca posible de la fuente (sólo
-   normaliza números, fechas y CUIT, y de eso se ocupa `valores.py`). Comparar
-   con tolerancia — mayúsculas, acentos, espacios — es trabajo de la capa de
-   evaluación, no de esta.
+3. El esquema guarda los valores lo más cerca posible de la fuente (sólo
+   normaliza números, y de eso se ocupa `valores.py`). Comparar con tolerancia
+   — mayúsculas, acentos, espacios — es trabajo de la capa de evaluación, no de
+   esta.
 
 Uso:
 
@@ -28,7 +33,6 @@ Uso:
 from __future__ import annotations
 
 import json
-import re
 from pathlib import Path
 
 import pandas as pd
@@ -36,7 +40,7 @@ import pandas as pd
 from esquema import (CAMPOS_ITEM, CAMPOS_NUMERICOS, ESQUEMA, ITEM_NUMERICOS,
                      documento_vacio)
 from texto import clave
-from valores import a_cuit, a_fecha, a_numero, a_texto
+from valores import a_numero, a_texto
 
 __all__ = [
     "ALIAS", "ALIAS_ITEM", "SECCIONES", "CLAVES_ITEMS", "EXCLUIDAS_ITEMS",
@@ -51,60 +55,21 @@ __all__ = [
 # Orden importa: el primer alias presente gana. Ver el caso `importe` abajo.
 
 ALIAS = {
-    "comprobante": {
-        "clase": ["tipo_comprobante", "tipo_documento", "descripcion"],
-        "letra": ["letra", "tipo"],
-        "codigo": ["codigo", "cod_tipo", "codigo_tipo"],
-        "punto_venta": ["punto_venta"],
-        "numero": ["numero"],
-        "fecha": ["fecha", "fecha_emision"],
-        "hora": ["hora"],
-        "hoja": ["hoja", "pagina"],
-    },
-    "emisor": {
-        "razon_social": ["razon_social", "nombre", "empresa"],
-        "nombre_fantasia": ["nombre_fantasia", "nombre_comercial", "titular"],
-        "domicilio": ["domicilio", "direccion"],
-        "localidad": ["localidad"],
-        "cuit": ["cuit"],
-        "iibb": ["iibb", "ingresos_brutos", "ingresos_brutos_cm", "iib_cm"],
-        "condicion_iva": ["condicion_iva", "iva"],
-        "inicio_actividades": ["inicio_actividades", "fecha_inicio_actividades"],
-        "telefono": ["telefono", "telefono_fax"],
-        "email": ["email"],
-        "fax": ["fax"],
-        "web": ["web", "sitio_web"],
-        "codigo_postal": ["codigo_postal"],
-    },
-    "cliente": {
-        "nombre": ["nombre", "razon_social"],
-        "domicilio": ["domicilio", "domicilio_comercial", "direccion"],
-        "localidad": ["localidad"],
-        "cuit": ["cuit"],
-        "codigo": ["codigo", "nro_cliente"],
-        "condicion_iva": ["condicion_iva"],
-        "condicion_venta": ["condicion_venta"],
-    },
     "totales": {
-        "neto": ["neto_gravado", "gravado", "neto"],
+        # `neto` es la base gravada: la suma de los items ya descontado el
+        # descuento global. En factura4 eso es `subtotal` (11.157,03) y no
+        # `neto_gravado` (12.396,70, que es la suma bruta); por eso `subtotal`
+        # va antes que los alias de la suma bruta.
+        "neto": ["neto", "subtotal", "sub_total", "neto_gravado", "gravado"],
         "descuento": ["descuento"],
-        "subtotal": ["subtotal", "sub_total"],
-        "iva": ["iva_importe", "iva_monto", "iva", "iva_21"],
-        "iva_10_5": ["iva_10_5"],
-        "iva_pct": ["iva_porcentaje", "iva_pct"],
-        "percepciones": ["percepcion_iibb", "percepcion_ingresos_brutos",
-                         "percep_ing_brutos"],
-        "total": ["total_a_pagar", "total"],
-    },
-    "cae": {
-        "numero": ["numero", "cae"],
-        "vencimiento": ["vencimiento", "fecha_vencimiento", "vencimiento_cae"],
-    },
-    "otros": {
-        "vendedor": ["vendedor", "usuario"],
-        "codigo_barras": ["codigo_barras"],
-        "observaciones": ["observaciones", "condiciones", "leyenda", "notas"],
-        "total_en_letras": ["total_en_letras"],
+        "iva": ["iva", "iva_importe", "iva_monto", "iva_21"],
+        "percepciones": ["percepciones", "percepcion_iibb",
+                         "percepcion_ingresos_brutos", "percep_ing_brutos"],
+        "total": ["total", "total_a_pagar"],
+        # El flag que cruza los dos pipelines: si los precios de los items ya
+        # traen el IVA adentro, la diferencia contra el otro pipeline va a ser
+        # de 21% y no va a ser un error de lectura.
+        "iva_incluido": ["iva_incluido"],
     },
 }
 
@@ -116,7 +81,7 @@ ALIAS_ITEM = {
     "precio_unitario": ["precio_unitario", "precio"],
     "descuento_pct": ["porcentaje_bonificacion", "porcentaje_descuento",
                       "descuento_porcentaje"],
-    # OJO con el orden: en factura3 conviven `total` (900,00 — un cargo suelto)
+    # OJO con el orden: en factura3 convivían `total` (900,00 — un cargo suelto)
     # y `total_final` (60.358,31 — el importe de la línea). En factura5 el
     # importe de la línea se llama `total` a secas. Poniendo `total_final`
     # antes que `total`, los dos casos caen bien.
@@ -125,14 +90,11 @@ ALIAS_ITEM = {
     "codigo_proveedor": ["cod_proveedor", "codigo_proveedor"],
 }
 
-# Secciones del ground truth: dónde buscar cada bloque canónico.
+# Dónde buscar el bloque de totales. Los alias viejos (`pie`, `total`) se
+# conservan: el corpus está recortado, pero nada impide que el próximo .json
+# que se cargue a mano use otro nombre para el mismo recuadro.
 SECCIONES = {
-    "comprobante": ["comprobante", "factura", "documento"],
-    "emisor": ["emisor", "empresa"],
-    "cliente": ["cliente", "receptor", "destinatario"],
     "totales": ["totales", "pie", "total"],
-    "cae": ["cae"],
-    "otros": [],          # no tiene contenedor propio: se busca por todo el doc
 }
 CLAVES_ITEMS = ["items", "detalle", "lineas", "productos"]
 
@@ -189,9 +151,8 @@ class _Fuente:
 def _ubicar(fuente: _Fuente, alias_seccion: list[str]) -> tuple[str, dict]:
     """Devuelve (prefijo, dict) de la sección, o ("", raíz) si viene aplanada.
 
-    factura3 no anida el comprobante: tipo_documento, numero y fecha_emision
-    cuelgan de la raíz. Devolver la raíz como fallback es seguro porque el
-    mapeo posterior es por alias: sólo levanta las claves que reconoce.
+    Devolver la raíz como respaldo es seguro porque el mapeo posterior es por
+    alias: sólo levanta las claves que reconoce.
     """
     indice = {clave(k): k for k in fuente.raw}
     for a in alias_seccion:
@@ -201,55 +162,32 @@ def _ubicar(fuente: _Fuente, alias_seccion: list[str]) -> tuple[str, dict]:
     return "", fuente.raw
 
 
+def _a_bool(valor):
+    """Un booleano tolerante con la forma en que lo escriba quien cargue el JSON.
+
+    Devuelve None —y no False— cuando el dato no está: "la factura no dice si
+    el IVA va incluido" y "la factura dice que no va incluido" son cosas
+    distintas, y colapsarlas haría que el flag mienta con confianza justo en el
+    caso en que hay que desconfiar.
+    """
+    if isinstance(valor, bool):
+        return valor
+    if valor is None:
+        return None
+    t = clave(valor)
+    if t in ("true", "si", "s", "1", "incluido"):
+        return True
+    if t in ("false", "no", "n", "0"):
+        return False
+    return None
+
+
 def _normalizar_valor(seccion: str, campo: str, valor):
+    if campo == "iva_incluido":
+        return _a_bool(valor)
     if (seccion, campo) in CAMPOS_NUMERICOS:
         return a_numero(valor)
-    if campo == "cuit":
-        return a_cuit(valor)
-    if campo in ("fecha", "vencimiento", "inicio_actividades"):
-        return a_fecha(valor)
     return a_texto(valor)
-
-
-_RE_LETRA = re.compile(r"^[A-Ma-m]$")
-
-
-def _partir_numero(comp: dict) -> None:
-    """'0012-00004186' → punto_venta '0012' + numero '00004186'.
-
-    Facturas 1 y 5 traen el punto de venta pegado al número; las otras los
-    traen separados. Sin esto, comparar `numero` entre formatos da siempre
-    distinto aunque la lectura sea perfecta.
-    """
-    num = comp.get("numero")
-    if not num or "-" not in num:
-        return
-    izq, _, der = num.rpartition("-")
-    if izq.isdigit() and der.isdigit():
-        comp["punto_venta"] = comp.get("punto_venta") or izq
-        comp["numero"] = der
-
-
-def _acomodar_tipo(comp: dict) -> None:
-    """Separa la letra de la clase cuando vienen juntas o cruzadas.
-
-    factura2: tipo_comprobante='FACTURA' + letra='A'   → clase / letra
-    factura4: tipo_comprobante='FACTURA A'             → hay que partirlo
-    factura5: tipo='A' + descripcion='FACTURA - CTA CTE'
-    """
-    clase, letra = comp.get("clase"), comp.get("letra")
-
-    if letra and not _RE_LETRA.match(letra):
-        # 'tipo' trajo algo que no es una letra: en realidad es la clase
-        clase, letra = clase or letra, None
-
-    if clase and not letra:
-        m = re.match(r"^(.*?)\s+([A-M])$", clase)
-        if m:
-            clase, letra = m.group(1), m.group(2)
-
-    comp["clase"] = a_texto(clase)
-    comp["letra"] = letra.upper() if letra else None
 
 
 def _item(fuente: _Fuente, crudo: dict, prefijo: str) -> dict:
@@ -279,42 +217,7 @@ def desde_ground_truth(ruta: str | Path) -> tuple[dict, dict]:
         prefijo, origen = _ubicar(fuente, SECCIONES[seccion])
         for campo, alias in campos.items():
             valor, _ = fuente.buscar(origen, prefijo, alias)
-
-            # factura4 anida `comprobante` pero deja `tipo_comprobante` y
-            # `cod_tipo` colgando de la raíz. Sin este respaldo, la clase y el
-            # código del comprobante se pierden. Se limita a `comprobante` y
-            # `otros` a propósito: hacerlo en `emisor` o `cliente` invitaría a
-            # que un `cuit` suelto de la raíz se cuele en la sección equivocada.
-            if valor is None and seccion in ("comprobante", "otros"):
-                valor, _ = fuente.buscar(fuente.raw, "", alias)
-
-            # `otros` no tiene contenedor: vendedor vive en la raíz (factura5),
-            # en `pie` (factura2) o en `cliente` (factura6).
-            if valor is None and seccion == "otros":
-                for k, v in fuente.raw.items():
-                    if isinstance(v, dict):
-                        valor, _ = fuente.buscar(v, str(k), alias)
-                        if valor is not None:
-                            break
-
             doc[seccion][campo] = _normalizar_valor(seccion, campo, valor)
-
-    # el CAE aparece como dict {numero, vencimiento} o como string suelto
-    cae_crudo = raw.get("cae")
-    if isinstance(cae_crudo, str):
-        doc["cae"]["numero"] = a_texto(cae_crudo)
-        fuente.consumidas.add("cae")
-    if doc["cae"]["vencimiento"] is None:
-        v, _ = fuente.buscar(raw, "", ["vencimiento_cae"])
-        doc["cae"]["vencimiento"] = a_fecha(v)
-    # factura4 esconde el CAE adentro del bloque comprobante
-    if doc["cae"]["numero"] is None:
-        pref, comp = _ubicar(fuente, SECCIONES["comprobante"])
-        v, _ = fuente.buscar(comp, pref, ["cae"])
-        doc["cae"]["numero"] = a_texto(v)
-
-    _partir_numero(doc["comprobante"])
-    _acomodar_tipo(doc["comprobante"])
 
     lista, ruta_items = fuente.buscar(raw, "", CLAVES_ITEMS)
     if isinstance(lista, list):
@@ -340,12 +243,12 @@ def desde_ground_truth(ruta: str | Path) -> tuple[dict, dict]:
 # Informe sobre el corpus
 # --------------------------------------------------------------------------
 
-# factura3 queda fuera del banco de items: es un comprobante de transporte
+# factura3 quedaba fuera del banco de items: era un comprobante de transporte
 # (remitente, remito de origen, aforo, flete), no una tabla de productos. Sus
-# líneas no tienen código ni descripción de artículo, así que medir precisión
-# de items sobre ella castiga al pipeline por una tarea que no es la suya.
-# El archivo se conserva a propósito: sigue siendo el mejor ejemplo de que
-# ninguna heurística puede asumir la forma de la tabla.
+# líneas no tenían código ni descripción de artículo, así que medir precisión de
+# items sobre ella castigaba al pipeline por una tarea que no es la suya. Ya no
+# está en el corpus; la exclusión se conserva para que volver a ponerla no
+# cambie los números sin que nadie se entere.
 EXCLUIDAS_ITEMS = {"factura3"}
 
 
@@ -380,7 +283,7 @@ def informe_normalizacion(carpeta: str | Path = "imagenes",
                              "precio_unitario", "importe")}
         filas.append({
             "factura": nombre,
-            "cabecera": f"{completos}/{totales}",
+            "totales": f"{completos}/{totales}",
             "items": av["items"],
             **{f"it_{k}": v for k, v in item_ok.items()},
             "sin_mapear": len(av["sin_mapear"]),
