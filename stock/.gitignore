@@ -1,0 +1,13 @@
+# Las fotos que sube la gente y el caché de respuestas del modelo
+# (`DIR_CACHE_LLM` apunta acá cuando el server corre desde esta carpeta).
+# Son datos de facturas reales y pesan.
+data/
+
+# python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# secrets: la NVIDIA_API_KEY y la URL de la base
+.env
