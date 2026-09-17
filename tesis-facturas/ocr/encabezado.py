@@ -29,7 +29,7 @@ from __future__ import annotations
 
 import difflib
 
-from texto import clave
+from nucleo.texto import clave
 
 __all__ = [
     "ALIAS_ENCABEZADO", "TIER_EXACTO", "TIER_PREFIJO", "TIER_DIFUSO",

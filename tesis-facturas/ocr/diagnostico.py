@@ -20,9 +20,9 @@ import numpy as np
 import pandas as pd
 from PIL import Image, ImageOps
 
-from imagen import normalizar_orientacion
-from ocr import get_ocr, ocr_tabla
-from vision import detectar_tabla
+from .imagen import normalizar_orientacion
+from .paddle import get_ocr, ocr_tabla
+from .vision import detectar_tabla
 
 
 def detectar_rotacion(ruta: str | Path, verbose: bool = True) -> int:

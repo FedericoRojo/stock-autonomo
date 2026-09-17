@@ -24,7 +24,7 @@ Tres decisiones de diseño que conviene tener presentes:
 
 Uso:
 
-    from ground_truth import desde_ground_truth, informe_normalizacion
+    from nucleo.ground_truth import desde_ground_truth, informe_normalizacion
 
     doc, avisos = desde_ground_truth("imagenes/factura2.json")
     print(informe_normalizacion("imagenes"))
@@ -37,10 +37,10 @@ from pathlib import Path
 
 import pandas as pd
 
-from esquema import (CAMPOS_ITEM, CAMPOS_NUMERICOS, ESQUEMA, ITEM_NUMERICOS,
+from .esquema import (CAMPOS_ITEM, CAMPOS_NUMERICOS, ESQUEMA, ITEM_NUMERICOS,
                      documento_vacio)
-from texto import clave
-from valores import a_numero, a_texto
+from .texto import clave
+from .valores import a_numero, a_texto
 
 __all__ = [
     "ALIAS", "ALIAS_ITEM", "SECCIONES", "CLAVES_ITEMS", "EXCLUIDAS_ITEMS",

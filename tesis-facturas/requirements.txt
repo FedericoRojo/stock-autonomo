@@ -1,8 +1,8 @@
-paddlepaddle
-paddleocr[all]
-openai
-pydantic>=2
-pillow
-numpy
+# Base: lo que necesita `nucleo/` — el contrato, el ground truth y la medición.
+# Con esto solo ya se corre `tests/` y se mide el corpus replayeando salidas
+# guardadas, sin GPU y sin API key. Los pipelines agregan lo suyo encima:
+#
+#     pip install -r requirements-ocr.txt    # pipeline A
+#     pip install -r requirements-llm.txt    # pipeline B
 pandas
-lxml
+pydantic>=2

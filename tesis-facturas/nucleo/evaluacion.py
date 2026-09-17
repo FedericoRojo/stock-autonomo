@@ -20,8 +20,8 @@ from __future__ import annotations
 
 import pandas as pd
 
-from esquema import CAMPOS_ESENCIALES, ITEM_NUMERICOS
-from texto import colapsar_espacios, sin_acentos
+from .esquema import CAMPOS_ESENCIALES, ITEM_NUMERICOS
+from .texto import colapsar_espacios, sin_acentos
 
 __all__ = ["validar_aritmetica", "validar_totales", "comparar_items"]
 
@@ -189,9 +189,12 @@ def comparar_items(doc_pipeline: dict, doc_truth: dict,
                 # "contiene": el valor correcto está adentro de lo leído, con
                 # algo pegado. Separa perder un dato de arrastrar basura, que
                 # son dos problemas distintos con dos soluciones distintas.
-                # En factura1 la descripción trae el código de barras adelante
-                # porque el OCR devuelve las dos cajas tocándose: el dato está,
-                # la columna no.
+                # En factura1 caen acá 11 de 12 descripciones, por dos causas
+                # que conviene no confundir: 4 traen el código de PROVEEDOR
+                # adelante porque el OCR devuelve las dos cajas tocándose (el
+                # dato está, la columna no), y 10 traen una cola que el ground
+                # truth no cargó (el código de empaque: '... B12', '... B240').
+                # La primera es un error del pipeline; la segunda, del corpus.
                 if isinstance(vt, str) and isinstance(vp, str) and vt in vp:
                     conteo[c]["contiene"] += 1
                 else:

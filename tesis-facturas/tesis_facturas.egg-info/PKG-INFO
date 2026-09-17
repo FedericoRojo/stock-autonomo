@@ -1,0 +1,9 @@
+Metadata-Version: 2.4
+Name: tesis-facturas
+Version: 0.1.0
+Summary: Extracción de la tabla de items de fotos de facturas, por dos pipelines comparables.
+Requires-Python: >=3.12
+Requires-Dist: pandas
+Requires-Dist: pydantic>=2
+Provides-Extra: llm
+Requires-Dist: openai; extra == "llm"

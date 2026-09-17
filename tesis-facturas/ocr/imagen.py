@@ -8,7 +8,7 @@ pasos es `pipeline.py`.
 Es también el dueño de `recortes/`: acá se define dónde se escriben los
 recortes del paso 1 y desde acá se los lista o se los baja.
 
-    from imagen import normalizar_orientacion, enderezar, recortar_zoom
+    from ocr.imagen import normalizar_orientacion, enderezar, recortar_zoom
 
 Por qué hay un paso de enderezado
 ---------------------------------
@@ -36,8 +36,8 @@ from typing import TYPE_CHECKING
 import numpy as np
 from PIL import Image, ImageOps
 
-if TYPE_CHECKING:            # sólo para el chequeo de tipos: en runtime este
-    from vision import TablaBBox   # módulo no depende de `vision` ni de openai
+if TYPE_CHECKING:                  # sólo para el chequeo de tipos: en runtime
+    from .vision import TablaBBox   # no depende de `vision` ni de openai
 
 # --------------------------------------------------------------------------
 # Configuración

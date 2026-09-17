@@ -1,0 +1,15 @@
+# Pipeline A: visión + PaddleOCR + geometría.
+#
+# `paddlepaddle` es el wheel de CPU, que es el que se viene usando: la GPU nunca
+# estuvo en juego. Corre local sin problema — en un i5 de dos núcleos son unos
+# segundos por factura, y la salida se cachea, así que se paga una vez por imagen.
+# Para GPU haría falta `paddlepaddle-gpu` + CUDA, y no vale la pena para un
+# corpus de seis facturas.
+-r requirements.txt
+
+paddlepaddle
+paddleocr[all]
+numpy
+pillow
+lxml
+openai

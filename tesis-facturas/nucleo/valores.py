@@ -25,7 +25,7 @@ from __future__ import annotations
 
 import re
 
-from texto import colapsar_espacios
+from .texto import colapsar_espacios
 
 # Hubo también `a_fecha` y `a_cuit`, para normalizar la fecha de emisión y los
 # CUIT del emisor y del cliente. Se fueron con el recorte del esquema a

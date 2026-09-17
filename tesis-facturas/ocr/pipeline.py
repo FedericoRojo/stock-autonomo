@@ -12,7 +12,7 @@
 
 Uso típico:
 
-    from pipeline import preparar_tabla, ocr_tabla, agrupar_filas, estandarizar
+    from ocr.pipeline import preparar_tabla, ocr_tabla, agrupar_filas, estandarizar
 
     img_tabla   = preparar_tabla("factura2.jpeg")  # deja el recorte en recortes/
     res         = ocr_tabla(img_tabla)
@@ -27,18 +27,18 @@ Qué hace este archivo y qué no
 ------------------------------
 Acá quedan sólo dos cosas: la **orquestación** (`preparar_tabla`, `procesar`,
 que son los que encadenan pasos de módulos distintos) y la **fachada**, para
-que el notebook siga tocando un módulo solo. La lógica vive en:
+que quien lo corre toque un módulo solo. La lógica vive en:
 
-    vision.py       imagen → LLM → bounding box de la tabla
-    imagen.py       orientación, enderezado, recorte + zoom, carpeta recortes/
-    ocr.py          PaddleOCR (lo único que importa paddle)
-    filas.py        cajas con coordenadas → filas
-    diagnostico.py  herramientas para mirar qué pasó cuando algo sale mal
-    esquema.py      el formato canónico del documento (paso 5)
-    grilla.py       dónde empieza cada columna — geometría (paso 5)
-    encabezado.py   cómo se llama cada columna — vocabulario (paso 5)
-    items.py        filas → items: casa la grilla con los nombres (paso 5)
-    evaluacion.py   aritmética y comparación contra el ground truth
+    vision.py           imagen → LLM → bounding box de la tabla
+    imagen.py           orientación, enderezado, recorte + zoom, carpeta recortes/
+    paddle.py           PaddleOCR (lo único que importa paddle)
+    filas.py            cajas con coordenadas → filas
+    diagnostico.py      herramientas para mirar qué pasó cuando algo sale mal
+    grilla.py           dónde empieza cada columna — geometría (paso 5)
+    encabezado.py       cómo se llama cada columna — vocabulario (paso 5)
+    items.py            filas → items: casa la grilla con los nombres (paso 5)
+    nucleo/esquema.py   el formato canónico del documento — compartido con `llm/`
+    nucleo/evaluacion.py aritmética y comparación contra el ground truth
 
 Si vas a cambiar un umbral o un default, el lugar es el módulo, no este archivo.
 """
@@ -49,31 +49,28 @@ from pathlib import Path
 
 import pandas as pd
 
-# Re-exports. El notebook, el README y `banco.py` importan estos nombres desde
+# Re-exports. `banco.py`, el README y el scratch importan estos nombres desde
 # `pipeline`, y siguen resolviendo desde acá aunque el código viva en otro lado.
-# OJO en Colab: `importlib.reload(pipeline)` re-ejecuta estos imports, así que
-# `pipeline` tiene que recargarse DESPUÉS de los módulos que trae.
-from diagnostico import (cajas_en_borde, comparar_variantes, detectar_rotacion,
-                         previsualizar_bbox)
-from filas import (agrupar_filas, filas_a_dataframe, imprimir_filas,
-                   inclinacion_de_cajas, paso_filas)
-from imagen import (BORDE_DEFAULT, MARGEN_DEFAULT, RECORTES_DIR, ZOOM_DEFAULT,
-                    descargar_recortes, enderezar, estimar_inclinacion,
-                    listar_recortes, normalizar_orientacion, recortar_zoom)
-from ocr import (UNCLIP_DEFAULT, cargar_ocr_json, get_ocr, ocr_tabla,
-                 texto_con_score)
-from vision import (BASE_URL, MODELO_VISION, PROMPT_BBOX, TablaBBox,
-                    detectar_tabla, get_client)
+from api import BASE_URL, get_client
 
-# El paso 5 vive afuera: ninguno de sus módulos depende de paddle ni de openai,
-# y así se pueden probar y medir sin GPU ni API key. Se importan los módulos, no
-# sus funciones: en Colab un `reload(items)` después de un git pull se ve desde
-# acá sin tener que recargar también `pipeline`.
-# No hay ciclo: el único que habla con la API es `llm_encabezado`, y le pide
-# `get_client` a `vision` con un import tardío, adentro de la función.
-import esquema
-import evaluacion
-import items
+from .diagnostico import (cajas_en_borde, comparar_variantes, detectar_rotacion,
+                          previsualizar_bbox)
+from .filas import (agrupar_filas, filas_a_dataframe, imprimir_filas,
+                    inclinacion_de_cajas, paso_filas)
+from .imagen import (BORDE_DEFAULT, MARGEN_DEFAULT, RECORTES_DIR, ZOOM_DEFAULT,
+                     descargar_recortes, enderezar, estimar_inclinacion,
+                     listar_recortes, normalizar_orientacion, recortar_zoom)
+from .paddle import (UNCLIP_DEFAULT, cargar_ocr_json, get_ocr, ocr_tabla,
+                     texto_con_score)
+from .vision import MODELO_VISION, PROMPT_BBOX, TablaBBox, detectar_tabla
+
+# El contrato y la medición viven en `nucleo`, afuera de este pipeline y
+# compartidos con `llm/`: ninguno de sus módulos depende de paddle ni de openai,
+# y así se pueden probar y medir sin GPU ni API key. Se importan los módulos y
+# no sus funciones, para que `esquema.algo` siga escribiéndose igual.
+from nucleo import esquema, evaluacion
+
+from . import items
 
 # La superficie pública, explícita: son re-exports, así que sin esto cualquier
 # linter los marca como imports sin usar. Sirve además como contrato — lo que

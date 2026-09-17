@@ -10,7 +10,7 @@ residual queda (`inclinacion_de_cajas`) y cuál es la separación real entre
 renglones (`paso_filas`). Los dos están medidos contra el corpus y la prosa de
 cada función dice contra qué.
 
-    from filas import agrupar_filas, imprimir_filas
+    from ocr.filas import agrupar_filas, imprimir_filas
 """
 
 from __future__ import annotations

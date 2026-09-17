@@ -1,4 +1,6 @@
-# imágenes de prueba y salidas del OCR
+# Imágenes de prueba y los dos cachés: `data/ocr/` (salidas de PaddleOCR) y
+# `data/llm/` (respuestas crudas del modelo). Son datos de facturas reales, y
+# además pesan. Las dos carpetas las crea el código cuando hace falta.
 data/*
 !data/.gitkeep
 output/
@@ -10,6 +12,7 @@ recortes.zip
 # ground truth, que vive afuera del repo a propósito
 respuestaGenera/
 respuestaGenera.zip
+respuestaLLM/
 *_tabla.jpeg
 *_tabla.jpg
 *_tabla.png

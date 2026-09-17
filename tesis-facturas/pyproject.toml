@@ -1,0 +1,37 @@
+# Declara el repo como paquete instalable, para que otro proyecto en la misma
+# máquina —hoy `../stock`— pueda hacer `from llm.pipeline import extraer_factura`
+# sin tocar `sys.path`. Se instala editable:
+#
+#     pip install -e ../tesis-facturas[llm]
+#
+# Editable quiere decir que pip guarda un puntero a esta carpeta, no una copia:
+# lo que edités acá se ve en el acto, sin reinstalar.
+#
+# Esto NO reemplaza a los requirements.txt. Los tres archivos siguen siendo la
+# forma de armar un entorno para correr los bancos desde el repo; el pyproject
+# es sólo para que alguien de afuera pueda importar.
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tesis-facturas"
+version = "0.1.0"
+description = "Extracción de la tabla de items de fotos de facturas, por dos pipelines comparables."
+requires-python = ">=3.12"
+
+# Lo mismo que `requirements.txt`: lo que necesita `nucleo/`. `openai` NO está
+# acá a propósito, por la misma razón por la que no está en la lista base — el
+# paso 5 se mide sin API key. Quien vaya a llamar al modelo pide el extra.
+dependencies = ["pandas", "pydantic>=2"]
+
+[project.optional-dependencies]
+llm = ["openai"]
+
+# `ocr` queda afuera del paquete: instalarlo arrastraría paddle, que es
+# justamente lo que el entorno del pipeline B no quiere. Se sigue corriendo
+# desde el repo con `python -m ocr.banco`.
+[tool.setuptools]
+py-modules = ["api"]
+packages = ["nucleo", "llm"]

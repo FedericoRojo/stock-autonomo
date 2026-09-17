@@ -4,11 +4,10 @@ La única pregunta que responde este módulo es *dónde está la tabla*. No reco
 no endereza y no lee texto: devuelve un rectángulo en coordenadas relativas
 0-1000 y se va. El recorte lo hace `imagen.py`.
 
-Es también el dueño del cliente de la API, porque es lo único del repo que
-habla con un LLM. `esquema.py` le pide `get_client` con un import tardío para
-la variante de mapeo de encabezado por LLM.
+El cliente de la API no vive acá sino en `api.py`, en la raíz, porque lo comparte
+con el otro pipeline. Este módulo se ocupa del prompt y de validar lo que vuelve.
 
-    from vision import detectar_tabla
+    from ocr.vision import detectar_tabla
 
     bbox = detectar_tabla("factura2.jpeg")   # None si no la encuentra
 
@@ -20,47 +19,19 @@ le cuesta (por eso `TablaBBox.es_razonable` y el refuerzo del prompt).
 
 from __future__ import annotations
 
-import base64
 import difflib
-import functools
-import json
-import mimetypes
-import os
 import re
 from pathlib import Path
 
 from pydantic import BaseModel, Field
+
+from api import BASE_URL, data_url, extraer_json, get_client
 
 # --------------------------------------------------------------------------
 # Configuración
 # --------------------------------------------------------------------------
 
 MODELO_VISION = "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning"
-BASE_URL = "https://integrate.api.nvidia.com/v1"
-
-
-def _api_key() -> str:
-    """Busca la key en variable de entorno y, si no, en los secrets de Colab."""
-    key = os.environ.get("NVIDIA_API_KEY")
-    if key:
-        return key
-    try:
-        from google.colab import userdata  # type: ignore
-
-        return userdata.get("NVIDIA_API_KEY")
-    except Exception as e:  # pragma: no cover
-        raise RuntimeError(
-            "No encontré NVIDIA_API_KEY. En Colab cargala en los secrets "
-            "(ícono de la llave); local, exportala como variable de entorno."
-        ) from e
-
-
-@functools.lru_cache(maxsize=1)
-def get_client():
-    from openai import OpenAI
-
-    return OpenAI(base_url=BASE_URL, api_key=_api_key())
-
 
 # --------------------------------------------------------------------------
 # El recuadro y su validación
@@ -136,17 +107,8 @@ def _normalizar_claves(d: dict) -> dict:
 
 def _parsear_bbox(raw: str, verbose: bool = True) -> TablaBBox | None:
     """Texto crudo del modelo → TablaBBox, aguantando ruido alrededor."""
-    texto = raw.replace("```json", "").replace("```", "").strip()
-    m = re.search(r"\{.*\}", texto, re.S)     # el primer objeto JSON que aparezca
-    if not m:
-        if verbose:
-            print(f"[bbox] no hay JSON en la respuesta: {texto[:200]}")
-        return None
-    try:
-        crudo = json.loads(m.group())
-    except json.JSONDecodeError as e:
-        if verbose:
-            print(f"[bbox] JSON inválido ({e}): {m.group()[:200]}")
+    crudo = extraer_json(raw, etiqueta="bbox", verbose=verbose)
+    if crudo is None:
         return None
 
     datos = _normalizar_claves(crudo)
@@ -196,18 +158,13 @@ PROMPT_BBOX = (
 # La llamada
 # --------------------------------------------------------------------------
 
-def _data_url(ruta: Path) -> str:
-    mime = mimetypes.guess_type(str(ruta))[0] or "image/jpeg"
-    return f"data:{mime};base64,{base64.b64encode(ruta.read_bytes()).decode()}"
-
-
 def _pedir_bbox(ruta: Path, refuerzo: str = "") -> str:
     completion = get_client().chat.completions.create(
         model=MODELO_VISION,
         messages=[
             {"role": "system", "content": PROMPT_BBOX + refuerzo},
             {"role": "user", "content": [
-                {"type": "image_url", "image_url": {"url": _data_url(ruta)}}
+                {"type": "image_url", "image_url": {"url": data_url(ruta)}}
             ]},
         ],
         max_tokens=512,

@@ -1,4 +1,4 @@
-"""ocr.py — imagen de la tabla → texto con coordenadas. Es lo único que corre PaddleOCR.
+"""paddle.py — imagen de la tabla → texto con coordenadas. Lo único que corre PaddleOCR.
 
 Todo lo que viene después (agrupar las cajas en filas, ponerle nombre a las
 columnas) trabaja sobre el `res` que devuelve `ocr_tabla`, que es un diccionario
@@ -6,7 +6,7 @@ con `rec_polys`, `rec_texts` y `rec_scores`. Por eso `cargar_ocr_json` vive acá
 levanta una corrida guardada y produce exactamente lo mismo, así el resto del
 pipeline se prueba sin GPU.
 
-`paddleocr` se importa adentro de `get_ocr` a propósito: `import ocr` no
+`paddleocr` se importa adentro de `get_ocr` a propósito: `import ocr.paddle` no
 arrastra paddle, y `banco.py` puede replayear salidas guardadas en una máquina
 que no lo tiene instalado.
 """

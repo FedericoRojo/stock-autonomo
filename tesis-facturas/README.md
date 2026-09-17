@@ -1,6 +1,15 @@
 # tesis-facturas
 
-Extracción automática de la tabla de items de fotos de facturas argentinas.
+Extracción automática de la tabla de items de fotos de facturas argentinas, por
+**dos caminos distintos**, para poder compararlos.
+
+## Por qué dos pipelines
+
+La pregunta es dónde conviene poner al modelo de lenguaje. Hay dos respuestas
+razonables y opuestas, y este repo implementa las dos para medirlas contra el
+mismo ground truth.
+
+**Pipeline A — el LLM ubica, el OCR lee.**
 
 ```
 imagen original
@@ -8,106 +17,82 @@ imagen original
 imagen recortada + ampliada
    ↓  PaddleOCR       →  texto + coordenadas
    ↓  agrupado por y  →  filas
-   ↓  cortes de columna → items nombrados (código, descripción, cantidad, precio, importe)
-   ↓  cantidad × precio ≈ importe  →  validación sin ground truth
+   ↓  cortes de columna → items nombrados
 ```
 
-La idea es que el LLM haga sólo una cosa (ubicar la tabla) y que el OCR trabaje
-sobre una imagen limpia, sin logo, datos del proveedor ni recuadro de totales.
+El LLM hace una sola cosa: decir dónde está la tabla. Después trabaja el OCR sobre
+una imagen limpia, sin logo ni recuadro de totales, y la estructura se reconstruye
+con geometría. **Los números nunca pasan por el modelo**, que es donde un modelo
+chico alucina caro y sin dejar rastro.
+
+**Pipeline B — el LLM hace todo.**
+
+```
+imagen original
+   ↓  una llamada a un LLM multimodal  →  JSON con items y totales
+```
+
+Un prompt, una llamada. Más simple de escribir y más difícil de auditar: si un
+precio sale mal, no hay una etapa a la que culpar.
+
+## Cómo se comparan
+
+Los dos producen el **mismo documento canónico** —`items` y `totales`— y se miden
+con las mismas funciones. Esa es la única razón por la que la comparación
+significa algo:
+
+- **Sin ground truth:** ¿cierra `cantidad × precio ≈ importe` en cada línea? ¿Cierra
+  el recuadro de totales?
+- **Con ground truth:** precisión campo a campo sobre los cinco campos esenciales.
+
+Hay un detalle que hace falta para que el cruce no mienta: el flag `iva_incluido`.
+Si un pipeline lee precios con IVA y el otro sin, la diferencia va a ser del 21% y
+no va a ser un error de lectura. Distinguir esos dos casos es lo que permite leer
+la comparación sin sacar conclusiones falsas.
 
 ## Estructura
 
-Un módulo por pregunta. Los dos últimos pasos, por ejemplo, son dos preguntas
-distintas y viven en dos módulos distintos: **cómo se llama** cada columna es
-vocabulario y no mira una sola coordenada; **dónde empieza** es geometría y no
-sabe de facturas.
-
-| Archivo | Qué es |
-|---|---|
-| `pipeline.py` | **Fachada y orquestación.** Encadena los pasos (`preparar_tabla`, `procesar`) y re-exporta todo, para que el notebook toque un módulo solo. No tiene lógica propia. |
-| `vision.py` | **Dónde está la tabla**: imagen → LLM de visión → bounding box. Lo único que habla con la API. |
-| `imagen.py` | **Los píxeles antes del OCR**: orientación (EXIF), enderezado, recorte + zoom + borde. Dueño de `recortes/`. |
-| `ocr.py` | PaddleOCR, y nada más. Lo único que importa `paddleocr`. |
-| `filas.py` | **Qué cajas son el mismo renglón**: inclinación residual, paso entre filas, agrupado. Geometría pura, sin paddle. |
-| `grilla.py` | **Dónde empieza** cada columna: la grilla se descubre de los datos, no de los títulos. Geometría, sin vocabulario. |
-| `encabezado.py` | **Cómo se llama** cada columna: `ARTICULO`→`codigo`, `CANT.`→`cantidad`. Vocabulario, sin coordenadas. |
-| `items.py` | El casamiento de los dos anteriores: filas con coordenadas → items nombrados. Es el único que conoce a la geometría y al vocabulario. |
-| `esquema.py` | El **formato canónico** del documento: `items` (el producto) y `totales` (el verificador), y cómo guardarlo. Sin lógica. |
-| `valores.py` | Un valor crudo → un valor comparable: números. El `5,829.97` que el OCR imprime al revés se arregla acá. |
-| `ground_truth.py` | Los `.json` cargados a mano → el esquema canónico, por tabla de alias explícita. No sabe que existe un pipeline. |
-| `evaluacion.py` | Cuán bien salió: aritmética por línea y cierre de totales (sin ground truth), y comparación campo a campo (con él). |
-| `llm_encabezado.py` | El nivel 2: los títulos de columna resueltos por un LLM, cuando el vocabulario no alcanzó. ~100 tokens, sólo el encabezado. |
-| `texto.py` | Primitivas de comparación de strings. No sabe de nada. |
-| `diagnostico.py` | Herramientas para mirar qué pasó cuando algo sale mal. Nada de esto corre en el camino normal. |
-| `banco.py` | **Fachada del lado de la medición.** Corre el corpus contra el ground truth replayeando OCR guardado, y es por donde el test entra al paso 5. |
-| `test_estandarizar.py` | Pruebas del paso 5 con filas sintéticas. |
-| `notebooks/factura_a_tabla.ipynb` | Notebook flaco: orquesta y muestra resultados. |
-| `requirements.txt` | Dependencias. |
-| `data/` | Facturas de prueba y salidas de OCR guardadas (ignoradas por git). |
-| `recortes/` | Recortes que devuelve el paso 1, para revisar o descargar (ignorada por git). |
-
-Del paso 5 entero —`esquema`, `valores`, `grilla`, `encabezado`, `items`,
-`ground_truth`, `evaluacion`— más `texto` y `filas`, ninguno importa `paddleocr`
-ni `openai` a propósito: del agrupado en adelante, todo se prueba y se mide sin GPU
-y sin API key, replayeando salidas de OCR guardadas. `ocr.py` importa paddle
-adentro de `get_ocr`, así que ni siquiera él lo arrastra al importarse.
-
-Las dependencias van en una sola dirección: `vision`, `imagen`, `ocr` y `filas`
-no importan nada del repo; `diagnostico` usa a los tres primeros; `pipeline` los
-usa a todos. En el paso 5 la dirección es `texto` → `esquema`/`valores` →
-`grilla`/`encabezado` → `items` → las dos fachadas. No hay ciclos.
-
-Hay dos fachadas y no una, porque con el pipeline se hacen dos cosas distintas:
-`pipeline.py` es por donde se lo **corre** (lo usa el notebook) y `banco.py` es
-por donde se lo **mide** (lo usa `test_estandarizar.py`). Ninguna tiene lógica
-propia más allá de encadenar pasos.
-
-## Flujo de trabajo
-
-El notebook **no** contiene lógica: hace `git pull`, importa los módulos y muestra
-resultados. Los cambios se hacen en los `.py`, se pushean, y en Colab alcanza
-con volver a correr la primera celda.
-
 ```
-editar los .py  →  commit + push  →  en Colab: !git pull + correr la celda de import
+api.py       cliente del LLM. Lo único que habla con la API.
+nucleo/      el contrato de salida y la medición. Compartido.
+ocr/         pipeline A.
+llm/         pipeline B.
+tests/       pruebas con filas sintéticas.
 ```
 
-Sin descargar ni volver a subir el `.ipynb`. La celda de import recarga los
-módulos en orden de dependencia y con `pipeline` último; sin eso, un cambio en
-`grilla.py` no se vería aunque el `git pull` lo haya traído, y `pipeline` —que
-es una fachada— se quedaría con los nombres viejos.
+La regla que los mantiene separados: **`ocr/` y `llm/` no se importan entre sí**.
+Los dos dependen de `nucleo/`, y `nucleo/` no depende de ninguno —ni de
+`paddleocr` ni de `openai`—, así que el corpus entero se mide sin GPU y sin API
+key, replayeando salidas guardadas.
 
-## Correr en Colab
+Cada paquete tiene su propio `CLAUDE.md` con el detalle de sus módulos. Lo que
+hace cada archivo está en su docstring.
 
-1. Abrir el notebook desde GitHub: `Archivo → Abrir cuaderno → GitHub`.
-2. Cargar `NVIDIA_API_KEY` en los secrets de Colab (ícono de la llave).
-3. Correr desde la primera celda.
+## Correr
 
-## Correr local
+Los dos entornos son independientes. Instalá el del pipeline que vayas a usar:
 
 ```bash
 python -m venv .venv && . .venv/bin/activate     # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
+
+pip install -r requirements-ocr.txt              # pipeline A (trae paddle)
+pip install -r requirements-llm.txt              # pipeline B (instala en segundos)
+
 export NVIDIA_API_KEY=...                        # Windows: set NVIDIA_API_KEY=...
 ```
 
-```python
-from pipeline import procesar, estandarizar, items_a_dataframe, imprimir_avisos
-
-img_tabla, res, filas, df = procesar("data/factura2.jpeg")   # pasos 1 a 4
-doc, avisos = estandarizar(filas)                            # paso 5
-items_a_dataframe(doc)          # las 9 columnas canónicas
-imprimir_avisos(avisos)         # la grilla que se usó y lo que se descartó
+```bash
+python -m ocr.banco          # medir el pipeline A sobre el corpus
+python -m llm.banco          # medir el pipeline B
+python tests/test_estandarizar.py
 ```
 
-`procesar` llega hasta las filas crudas; el paso 5 va aparte porque es el único
-que se puede correr sin imagen, replayeando una salida de OCR guardada.
+Todo corre local. El pipeline A no necesita GPU: `paddlepaddle` es el wheel de CPU
+y son segundos por factura. El pipeline B es una llamada HTTP.
 
-El recorte del paso 1 queda en `recortes/factura2_tabla.png`. En Colab,
-`pipeline.descargar_recortes()` baja todos los recortes de la sesión (uno solo
-como PNG, varios como `.zip`).
+Las dos etapas caras —el OCR y la llamada al LLM— guardan su salida cruda en
+`data/`, así que medir el corpus cuesta cero y da siempre lo mismo. Eso importa
+especialmente en el pipeline B, donde la llamada no es determinista.
 
-## Antes de commitear el notebook
-
-Borrar los outputs (`Editar → Borrar todos los resultados` en Colab). Un notebook
-con los resultados del OCR embebidos pesa 20x más y ensucia todos los diffs.
+Para iterar a mano hay `llm/scratch.py`: un `.py` con celdas `# %%` que VS Code
+abre en el Interactive Window.

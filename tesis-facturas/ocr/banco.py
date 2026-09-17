@@ -3,13 +3,13 @@
 Levanta salidas de OCR ya guardadas, las pasa por el agrupado y la
 estandarización, y las compara contra los ground truth normalizados.
 
-Es además la fachada del lado de la medición: `test_estandarizar.py` importa el
-paso 5 desde acá y no de los módulos sueltos, de la misma forma en que el
-notebook lo importa desde `pipeline.py`. Dos fachadas, una por cada cosa que se
-hace con el pipeline: correrlo y medirlo.
+Es además la fachada del lado de la medición: `tests/test_estandarizar.py`
+importa el paso 5 desde acá y no de los módulos sueltos, de la misma forma en
+que quien lo corre lo importa desde `pipeline.py`. Dos fachadas, una por cada
+cosa que se hace con el pipeline: correrlo y medirlo.
 
-    python3 banco.py            # resumen de las 5
-    python3 banco.py factura2   # detalle de una
+    python -m ocr.banco            # resumen de las 5
+    python -m ocr.banco factura2   # detalle de una
 
 El OCR es determinista para una imagen dada, así que replayear su salida
 guardada equivale a correrlo, y cuesta cero llamadas y cero GPU.
@@ -31,12 +31,14 @@ from pathlib import Path
 
 import pandas as pd
 
-from encabezado import elegir_encabezado, mapear_encabezado
-from esquema import CAMPOS_ESENCIALES, CAMPOS_ITEM, guardar_doc
-from evaluacion import comparar_items, validar_aritmetica, validar_totales
-from ground_truth import EXCLUIDAS_ITEMS, desde_ground_truth
-from items import desde_filas, estandarizar
-from pipeline import agrupar_filas, cargar_ocr_json, imprimir_avisos
+from nucleo.esquema import CAMPOS_ESENCIALES, CAMPOS_ITEM, guardar_doc
+from nucleo.evaluacion import (comparar_items, validar_aritmetica,
+                               validar_totales)
+from nucleo.ground_truth import EXCLUIDAS_ITEMS, desde_ground_truth
+
+from .encabezado import elegir_encabezado, mapear_encabezado
+from .items import desde_filas, estandarizar
+from .pipeline import agrupar_filas, cargar_ocr_json, imprimir_avisos
 
 # La fachada del lado de la medición, igual que `pipeline.py` lo es del lado de
 # la extracción. El paso 5 vive repartido en seis módulos chicos —cada uno con

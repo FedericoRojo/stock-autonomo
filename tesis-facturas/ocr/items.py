@@ -21,13 +21,16 @@ Dos niveles:
 
 from __future__ import annotations
 
-from encabezado import TIER_EXACTO, elegir_encabezado, partir_titulo, puntaje_columna
-from esquema import CAMPOS_ESENCIALES, CAMPOS_ITEM, ITEM_NUMERICOS, documento_vacio
-from grilla import (bandas_desde_datos, bandas_tocadas, columna_de,
-                    columna_y_solape, limites_columnas, mapa_legible,
-                    subdividir_bandas, x0)
-from llm_encabezado import mapear_encabezado_llm
-from valores import a_numero, a_numero_suelto, a_texto
+from nucleo.esquema import (CAMPOS_ESENCIALES, CAMPOS_ITEM, ITEM_NUMERICOS,
+                            documento_vacio)
+from nucleo.valores import a_numero, a_numero_suelto, a_texto
+
+from .encabezado import (TIER_EXACTO, elegir_encabezado, partir_titulo,
+                         puntaje_columna)
+from .grilla import (bandas_desde_datos, bandas_tocadas, columna_de,
+                     columna_y_solape, limites_columnas, mapa_legible,
+                     subdividir_bandas, x0)
+from .llm_encabezado import mapear_encabezado_llm
 
 __all__ = ["desde_filas", "estandarizar"]
 
@@ -118,11 +121,13 @@ def _nombrar_bandas(encabezado: list[dict], bandas: list[tuple[float, float]],
         ganadores.add(i)
 
     # Un título que compitió y perdió todas sus bandas no deja rastro en `mapa`,
-    # y es el aviso que más importa: en factura1 'Cód. Barras Cód. Prov' se
-    # queda sin columna porque el código de barras vive pegado a la descripción,
-    # y el síntoma —12 descripciones con el código de barras adelante— aparece
-    # recién al comparar contra el ground truth. Distinto de `titulos_sin_datos`,
-    # que son los que ni siquiera llegaron a competir.
+    # y es el aviso que más importa: el dato se lee igual, pegado a la columna
+    # vecina, y el síntoma —descripciones con el código adelante— aparece recién
+    # al comparar contra el ground truth. Es lo que pasaba en factura1 con
+    # 'Cód. Barras Cód. Prov' antes de que `subdividir_bandas` partiera la banda
+    # [348,909]; hoy la parte y el título sí gana columna, con 4 de 12 filas
+    # donde el OCR igual pegó las dos cajas en una sola. Distinto de
+    # `titulos_sin_datos`, que son los que ni siquiera llegaron a competir.
     perdedores = set(range(len(encabezado))) - ganadores
     avisos["titulos_sin_columna"] = [
         encabezado[i]["txt"] for i in sorted(perdedores)

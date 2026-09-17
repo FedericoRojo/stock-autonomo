@@ -8,18 +8,20 @@ que es donde un modelo chico alucina caro y sin dejar rastro.
 Es el respaldo de `encabezado.py`, no su reemplazo: quien decide si vale la
 pena pagarlo es `items.estandarizar`, y en los formatos que ya conocemos no
 debería dispararse nunca. Vive en su propio módulo justamente para que esa
-decisión sea visible y para que el resto del paso 5 se pueda probar y medir
-sin API key — `vision` se importa adentro de la función, no acá arriba.
+decisión sea visible: es el único del paso 5 que habla con la API.
+
+Importar `api` acá arriba no arrastra `openai` —`api` lo importa adentro de
+`get_client`—, así que el resto del paso 5 se sigue probando y midiendo sin
+API key.
 """
 
 from __future__ import annotations
 
-import json
-import re
+from api import extraer_json, get_client
+from nucleo.esquema import CAMPOS_ITEM
+from nucleo.texto import clave
 
-from esquema import CAMPOS_ITEM
-from grilla import x0
-from texto import clave
+from .grilla import x0
 
 __all__ = ["MODELO_TEXTO", "PROMPT_ENCABEZADO", "mapear_encabezado_llm"]
 
@@ -41,8 +43,6 @@ PROMPT_ENCABEZADO = (
 def mapear_encabezado_llm(fila: list[dict], modelo: str = MODELO_TEXTO,
                           verbose: bool = True) -> dict[int, str]:
     """Encabezados → mapeo, pidiéndoselo a un LLM de texto."""
-    from vision import get_client            # import tardío: el paso 5 solo no
-                                             # necesita openai ni paddle
     orden = sorted(fila, key=x0)
     listado = "\n".join(f"{i}: {c['txt']}" for i, c in enumerate(orden))
     campos = ", ".join(CAMPOS_ITEM)
@@ -55,16 +55,8 @@ def mapear_encabezado_llm(fila: list[dict], modelo: str = MODELO_TEXTO,
         extra_body={"top_k": 1, "chat_template_kwargs": {"enable_thinking": False}},
     ).choices[0].message.content
 
-    m = re.search(r"\{.*\}", rta.replace("```json", "").replace("```", ""), re.S)
-    if not m:
-        if verbose:
-            print(f"[encabezado-llm] no hay JSON en la respuesta: {rta[:200]}")
-        return {}
-    try:
-        crudo = json.loads(m.group())
-    except json.JSONDecodeError as e:
-        if verbose:
-            print(f"[encabezado-llm] JSON inválido ({e})")
+    crudo = extraer_json(rta, etiqueta="encabezado-llm", verbose=verbose)
+    if crudo is None:
         return {}
 
     mapa, usados = {}, set()

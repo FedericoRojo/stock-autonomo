@@ -160,9 +160,10 @@ def subdividir_bandas(bandas: list[tuple[float, float]],
     """Parte una banda que en realidad son dos columnas pegadas.
 
     La proyección de blancos no separa dos columnas cuyas cajas se tocan. En
-    factura1 pasa dos veces: el código de barras arranca donde termina el
-    código de artículo, y 'Neto Unit.' con 'Neto Total' se rozan en algunas
-    filas. La banda sale una sola y adentro viven dos columnas.
+    factura1 pasa dos veces: la descripción arranca donde termina el código de
+    proveedor —en varias filas el OCR devuelve las dos en una sola caja—, y
+    'Neto Unit.' con 'Neto Total' se rozan en algunas filas. La banda sale una
+    sola y adentro viven dos columnas.
 
     Lo que sí delata la estructura es la repetición: si casi todas las filas
     ponen exactamente k cajas dentro de la banda, y el hueco entre ellas cae
@@ -176,7 +177,7 @@ def subdividir_bandas(bandas: list[tuple[float, float]],
     fila donde el OCR pegó las dos columnas en una sola caja no vota en contra
     del corte: no vota nada, porque no hay corte que medir ahí. Contarla en el
     denominador castiga al corte por un error de OCR ajeno a si la columna
-    existe. En factura1 esto hundía el corte código/descripción por 0.4 filas
+    existe. En factura1 esto hundía el corte proveedor/descripción por 0.4 filas
     (8 de 12) a pesar de que las 8 filas que sí podían opinar coincidían con
     2.5px de desvío contra un margen de 27.85px.
     """
@@ -250,9 +251,11 @@ def mapa_legible(limites: list[tuple[float, float]],
     """La grilla tal como quedó: una entrada por columna, con su rango.
 
     Con nombre de columna y no de título a propósito. Una columna puede no tener
-    título (la banda [1397,1526] de factura1) y un título puede no tener columna
-    (`codigo_barras` en esa misma factura, que vive pegado a la descripción);
-    las dos cosas se ven acá y ninguna se ve en un dict indexado por título.
+    título (la banda [1392,1523] de factura1) y un título puede tapar dos
+    columnas: en esa misma factura el encabezado sale en una sola caja,
+    'Cód. Barras Cód. Prov', y abajo hay datos en una sola de las dos —la de
+    Cód. Prov; la de Cód. Barras está vacía en las 12 filas—. Las dos cosas se
+    ven acá y ninguna se ve en un dict indexado por título.
     """
     return {f"{k} [{_borde(izq)},{_borde(der)}]": mapa.get(k)
             for k, (izq, der) in enumerate(limites)}
