@@ -1,0 +1,13 @@
+# El servidor. `extraer_factura` corre adentro de este proceso, así que el
+# entorno también necesita el pipeline B:
+#
+#     pip install -r requirements.txt
+#     pip install -e ../tesis-facturas[llm]
+#
+# El editable va aparte y no acá adentro porque la ruta relativa dependería del
+# directorio desde el que corras pip, y eso rompe el día que el deploy clone el
+# repo en otro lado.
+
+fastapi
+uvicorn[standard]
+python-multipart      # sin esto FastAPI no parsea multipart/form-data
