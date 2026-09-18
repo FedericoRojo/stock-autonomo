@@ -127,6 +127,7 @@ cp .env.example .env                      # y completalo
 
 docker compose up -d                      # la base
 python -m scripts.db reset                # esquema + seed
+python -m pytest                          # los tests; no necesitan la base
 
 uvicorn app.main:app --reload
 ```
@@ -144,7 +145,16 @@ está en los dos, gana el de acá.
 python -m scripts.db reset    # borra todo, recrea desde db/schema.sql, siembra
 python -m scripts.db seed     # sólo el seed, idempotente
 python -m scripts.db check    # extensiones, tablas, conteos, contrato de items
+python -m scripts.catalogo    # el catálogo de prueba: los 68 productos del ground truth
+python -m scripts.buscar "adhesivo vinilico x250 grs"   # la búsqueda a mano, con señales
 ```
+
+`scripts.catalogo` va **aparte de `reset`** a propósito. `reset` deja el estado
+del que arranca cada medición, y para el banco que mide la curva de aprendizaje
+ese estado es catálogo vacío: la gracia es verlo llenarse con las
+confirmaciones. El catálogo sembrado es la otra punta —ya lleno, sin pagar una
+llamada al modelo ni pasar por la pantalla— para desarrollar y medir la búsqueda
+desde el primer día. Exige el catálogo vacío y te manda a `reset` si no.
 
 **El contenedor escucha en 5442, no en 5432.** Los puertos de siempre suelen estar
 tomados por Postgres instalados como servicio, y Windows deja que el contenedor
@@ -235,6 +245,9 @@ proveedor         quién emitió la factura. `clave` UNIQUE = nombre normalizado
 producto          el catálogo: lo que el cliente busca y lo que tiene stock.
 alias             (proveedor_id, codigo) -> producto_id. La PK ES el lookup.
 renglon_factura   el hecho histórico: una fila por línea confirmada.
+busqueda          el log de qué ofreció la búsqueda y qué eligió el usuario.
+                  La materia prima de la curva de aprendizaje. Definida ya;
+                  la escribe `confirmar()`, que todavía no existe.
 ```
 
 La decisión de fondo es separar **renglón** de **producto**. Los renglones son
@@ -252,10 +265,14 @@ del `_verificar()` de `esquemas.py`.
 
 Los índices están puestos para lo que viene: `gin_trgm_ops` sobre `nombre_norm`
 tolera los typos de lectura (`ADRESIVO`) y los espacios que el modelo mueve
-(`X250` vs `X 250`); `presentacion_valor/unidad` es el bloqueo por atributos duros,
-que es lo que impide fusionar dos productos casi idénticos como texto —
-`adhesivo vinilico sta 250 grs` y `... 500 grs` dan **0.765 de similitud**, y sin
-el bloqueo el matcher los confundiría.
+(`X250` vs `X 250`); el GIN sobre `numeros` es la otra señal. `numeros` guarda
+todos los números del nombre sin interpretar qué son —`{250}`, `{15, 22, 200}`,
+`{}`— y es lo que separa dos productos casi idénticos como texto:
+`adhesivo vinilico sta 250 grs` y `... 500 grs` dan **0.765 de similitud** y
+`{250}` contra `{500}` los distingue sin saber que `grs` es una unidad. Suma y
+nunca resta: entra al puntaje y como una puerta más de candidatos, no como
+filtro, porque un tercio de los nombres del ground truth están truncados y un
+filtro estricto excluiría a un nombre de su propio match.
 
 ## Estructura
 
@@ -269,12 +286,30 @@ app/db.py          la conexión a Postgres, y nada más. No sabe de FastAPI.
 app/catalogo.py    las entidades durables. Hoy, proveedores. Funciones planas:
                    el banco que va a medir la resolución las importa directo,
                    sin levantar un server.
+app/normalizar.py  cómo se deja un texto para compararlo: `normalizar()` llena
+                   `nombre_norm`, `numeros()` llena `numeros`. Sin diccionario
+                   del rubro ni regex por formato, a propósito: la consulta
+                   pasa por las mismas dos funciones que lo guardado.
+app/buscar.py      la cascada: alias exacto → candidatos por trigramas, full-text
+                   y números (unión, nunca intersección) → puntaje con pesos
+                   fijos en Python → top-k con las señales de cada uno. El
+                   puntaje va en Python para que la ablación sea poner un peso
+                   en cero.
+scripts/catalogo.py  siembra los 68 productos del ground truth. Aparte de reset.
+scripts/buscar.py  probar la búsqueda a mano y ver las señales.
 app/subidas.py     bytes → archivos con nombre único. No sabe de FastAPI.
 app/esquemas.py    el contrato HTTP.
 app/main.py        la app y los endpoints.
 db/schema.sql      el esquema. La fuente de verdad, se lee de corrido.
 db/proveedores.json  el seed.
 scripts/db.py      reset / seed / check.
+tests/             pytest. `test_normalizar` corre sin base y pregunta "¿estos
+                   dos productos quedan separados?", no "¿captura este
+                   formato?". `test_buscar` va contra el catálogo sembrado (se
+                   saltea si no está) y es la suite de positivos sintéticos:
+                   cada producto dañado como lo daña la realidad tiene que
+                   encontrarse a sí mismo. `-s` muestra recall@5 y recall@1
+                   por tipo de daño.
 ```
 
 El endpoint es `def`, no `async def`: `extraer_factura` bloquea durante minutos y

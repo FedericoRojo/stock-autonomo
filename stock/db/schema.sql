@@ -2,8 +2,9 @@
 --
 -- Lo aplica `python -m scripts.db reset`, que antes borra el schema entero. No
 -- hay migraciones a propósito: durante la tesis el esquema cambia seguido y no
--- hay datos que preservar. Lo que sobrevive a un reset es `seed.sql`, que está
--- versionado acá al lado.
+-- hay datos que preservar. Lo que sobrevive a un reset es el seed
+-- (`proveedores.json`, vía `scripts/db.py`), versionado acá al lado. El
+-- catálogo de prueba se siembra aparte, con `scripts/catalogo.py`.
 --
 -- La decisión que ordena todo el archivo es separar dos cosas que hoy viven
 -- juntas en `data/facturas/<id>.json`:
@@ -73,13 +74,22 @@ CREATE TABLE producto (
   ean                 text UNIQUE,         -- EAN/UPC. Raro en el corpus, pero es
                                            -- identidad global cuando está.
 
-  -- Atributos de bloqueo. Salen de regex sobre la descripción, sin modelo.
-  -- Son los que impiden que el matching por texto fusione dos productos que se
-  -- escriben casi igual: `X 250 GRS` y `X 500 GRS` tienen similitud de
-  -- trigramas altísima y son cosas distintas. Si ambos lados tienen medida y
-  -- diferen, no es candidato; si a uno le falta, se degrada a texto.
-  presentacion_valor  numeric,
-  presentacion_unidad text,
+  -- Todos los números del nombre, sin interpretar qué son (`numeros()` de
+  -- `app/normalizar.py`). Es la señal que separa lo que los trigramas
+  -- confunden: `X 250 GRS` y `X 500 GRS` tienen similitud altísima y son cosas
+  -- distintas, y `{250}` contra `{500}` lo dice sin saber que GRS es una
+  -- unidad. Vale igual para un conteo (`X 6 COLORES`) o un número de modelo
+  -- (`EDDING 360`), justamente porque no distingue.
+  --
+  -- Suma, nunca resta: en `buscar()` entra al score (Jaccard, que se abstiene
+  -- si algún lado está vacío) y como una puerta más de candidatos (`&&`), no
+  -- como filtro. 22 de los 68 nombres del ground truth están truncados a 47
+  -- caracteres y 19 cortan a mitad de token: un filtro estricto excluiría a un
+  -- nombre de su propio match por haber perdido el último número.
+  --
+  -- Reemplaza a `presentacion_valor/unidad`, que se sacaron: extraer la
+  -- presentación exigía una regex por formato y no generalizaba.
+  numeros             numeric[] NOT NULL DEFAULT '{}',
 
   -- Enriquecimiento. NULL hasta que corran el gazetteer de marcas y la pasada
   -- de LLM que asigna categoría y alias. Que sean nullable es el punto: un
@@ -116,8 +126,9 @@ CREATE INDEX producto_busq_trgm ON producto USING gin (texto_busqueda gin_trgm_o
 CREATE INDEX producto_fts       ON producto USING gin (fts);
 CREATE INDEX producto_categoria ON producto (categoria);
 
--- El índice del bloqueo por atributos duros.
-CREATE INDEX producto_bloqueo   ON producto (presentacion_valor, presentacion_unidad);
+-- `&&` (solapamiento de arrays) usa este índice: "qué productos comparten
+-- algún número con la consulta" sin recorrer el catálogo.
+CREATE INDEX producto_numeros   ON producto USING gin (numeros);
 
 -- La columna `embedding vector(N)` NO se crea todavía: N depende del modelo de
 -- embeddings, que se elige cuando se llegue a la búsqueda híbrida. La extensión
@@ -159,7 +170,8 @@ CREATE TABLE alias (
 
 -- Un mismo producto puede tener dos filas del mismo proveedor —una por
 -- `codigo`, otra por `codigo_proveedor`— y está bien: son strings distintos y
--- las dos apuntan al mismo `producto_id`.
+-- las dos apuntan al mismo `producto_id`. Cuando son el MISMO string (las 12
+-- filas de uju en el ground truth) entra una sola, con `campo='codigo'`.
 CREATE INDEX alias_producto ON alias (producto_id);
 
 
@@ -206,3 +218,38 @@ CREATE TABLE renglon_factura (
 CREATE INDEX renglon_producto  ON renglon_factura (producto_id);
 CREATE INDEX renglon_proveedor ON renglon_factura (proveedor_id);
 CREATE INDEX renglon_subida    ON renglon_factura (id_subida);
+
+
+-- ---------------------------------------------------------------------------
+-- busqueda
+-- ---------------------------------------------------------------------------
+-- El log de lo que `buscar()` ofreció y lo que el usuario eligió. Es la
+-- materia prima de la curva de aprendizaje: recall@k y "% resuelto por alias"
+-- contra el número de confirmaciones acumuladas. Sin esto no hay forma de
+-- mostrar que el sistema mejora con el uso, que es el resultado principal.
+--
+-- Se define ahora y la escribe `confirmar()` más adelante. Existe desde ya
+-- para que `buscar()` devuelva desde el primer día lo que esta tabla necesita
+-- —las señales crudas de cada candidato, no sólo el orden— y no haya que
+-- rediseñarla cuando aparezca quien la escriba.
+
+CREATE TABLE busqueda (
+  id           integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  consulta     text    NOT NULL,             -- lo que entró, crudo
+  proveedor_id integer REFERENCES proveedor(id),
+  codigo       text,
+  via_alias    boolean NOT NULL,             -- resuelta por alias exacto, sin llegar al texto
+
+  -- Los candidatos ofrecidos, con sus señales:
+  --   [{producto_id, trgm, fts, jaccard_num, score, rank}, ...]
+  -- jsonb y no una tabla hija porque se escribe una vez, se lee entero, y la
+  -- lista de señales va a cambiar con la tabla de ablación. Cuando haga falta
+  -- consultarlas por columna, se normaliza.
+  candidatos   jsonb   NOT NULL,
+
+  elegido      integer REFERENCES producto(id),   -- NULL hasta que el usuario confirme
+  rank_elegido integer,                      -- posición del elegido entre los ofrecidos; NULL si no estaba
+  creado       timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX busqueda_proveedor ON busqueda (proveedor_id);

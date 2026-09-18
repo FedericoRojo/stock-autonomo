@@ -1,4 +1,4 @@
-"""catalogo.py — las entidades durables. Hoy, los proveedores.
+"""catalogo.py — las entidades durables: proveedores y productos.
 
 Funciones planas: no saben de FastAPI, igual que `subidas.py`. El endpoint es un
 llamador, no el dueño. El otro llamador —el que justifica la decisión— es el
@@ -29,8 +29,10 @@ from __future__ import annotations
 from nucleo.texto import clave
 
 from .db import conexion
+from .normalizar import normalizar, numeros
 
-__all__ = ["ProveedorDuplicado", "listar", "crear", "por_id"]
+__all__ = ["ProveedorDuplicado", "listar", "crear", "por_id",
+           "crear_producto", "vincular"]
 
 
 class ProveedorDuplicado(Exception):
@@ -105,3 +107,55 @@ def por_id(proveedor_id: int) -> dict | None:
             "SELECT id, nombre, clave, creado FROM proveedor WHERE id = %s",
             (proveedor_id,),
         ).fetchone()
+
+
+# ---------------------------------------------------------------------------
+# producto
+# ---------------------------------------------------------------------------
+
+def crear_producto(nombre: str) -> dict:
+    """Un producto nuevo a partir de su nombre. Devuelve la fila.
+
+    Es la única puerta de entrada a `producto`, y ésa es la razón de que exista:
+    `nombre_norm` y `numeros` salen de `normalizar.py` acá y en ningún otro
+    lado, así que la regla "una sola función para los dos lados" —lo guardado y
+    la consulta pasan por lo mismo— se cumple por construcción. El seed del
+    catálogo (`scripts/catalogo.py`) y, después, `confirmar()` entran por acá.
+
+    No deduplica, a propósito. Dos llamadas con el mismo nombre dan dos
+    productos: decidir si un renglón es un producto que ya existe es trabajo de
+    `buscar()` y del usuario en la pantalla, no de un INSERT.
+    """
+    nombre = nombre.strip()
+    if not normalizar(nombre):
+        raise ValueError("el nombre tiene que tener al menos una letra o dígito")
+
+    with conexion() as cx:
+        return cx.execute(
+            "INSERT INTO producto (nombre, nombre_norm, numeros) "
+            "VALUES (%s, %s, %s) "
+            "RETURNING id, nombre, nombre_norm, numeros, stock, creado",
+            (nombre, normalizar(nombre), numeros(nombre)),
+        ).fetchone()
+
+
+def vincular(proveedor_id: int, codigo: str, producto_id: int,
+             *, campo: str, origen: str) -> None:
+    """Escribe el alias `(proveedor, codigo) → producto`. Es la fila que aprende.
+
+    `campo` dice de qué columna del renglón salió el código ('codigo' o
+    'codigo_proveedor'); `origen`, quién lo escribió ('confirmacion' o 'seed').
+    Ninguno de los dos se usa para buscar: existen para poder medir después.
+
+    Si la clave ya existe, deja pasar el `UniqueViolation` de psycopg en vez de
+    pisarla: que un código apunte a dos productos es exactamente la
+    inconsistencia que la PK está para impedir, y quien llama tiene que
+    enterarse. Reasignar un código —el usuario corrige una confirmación
+    anterior— va a ser un UPDATE explícito cuando exista esa pantalla.
+    """
+    with conexion() as cx:
+        cx.execute(
+            "INSERT INTO alias (proveedor_id, codigo, producto_id, campo, origen) "
+            "VALUES (%s, %s, %s, %s, %s)",
+            (proveedor_id, codigo, producto_id, campo, origen),
+        )

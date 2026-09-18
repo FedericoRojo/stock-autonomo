@@ -4,6 +4,9 @@
     python -m scripts.db seed      sólo el seed, idempotente
     python -m scripts.db check     qué hay: extensiones, tablas, conteos
 
+El catálogo de prueba (los 68 productos del ground truth) se siembra aparte,
+con `python -m scripts.catalogo`, y no forma parte de `reset`: ver ese módulo.
+
 `reset` es total y no incremental, y ésa es la decisión de fondo del módulo. No
 hay migraciones porque durante la tesis el esquema va a cambiar seguido y no hay
 datos de producción que preservar; lo que tiene que sobrevivir a un reset es el
@@ -47,7 +50,7 @@ DIR_DB = Path(__file__).resolve().parent.parent / "db"
 RUTA_ESQUEMA = DIR_DB / "schema.sql"
 RUTA_PROVEEDORES = DIR_DB / "proveedores.json"
 
-TABLAS = ["proveedor", "producto", "alias", "renglon_factura"]
+TABLAS = ["proveedor", "producto", "alias", "renglon_factura", "busqueda"]
 EXTENSIONES = ["pg_trgm", "vector"]
 
 
