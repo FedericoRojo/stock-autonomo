@@ -26,8 +26,8 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-__all__ = ["RAIZ", "DIR_DATOS", "DIR_SUBIDAS", "CORS_ORIGENES", "TOPE_BYTES",
-           "extraer_factura"]
+__all__ = ["RAIZ", "DIR_DATOS", "DIR_SUBIDAS", "DIR_FACTURAS", "CORS_ORIGENES",
+           "TOPE_BYTES", "DATABASE_URL", "MODELO_FACTURA", "extraer_factura"]
 
 RAIZ = Path(__file__).resolve().parent.parent
 RUTA_ENV = RAIZ / ".env"
@@ -64,12 +64,28 @@ def _ruta(variable: str, default: str) -> Path:
 DIR_DATOS = _ruta("DIR_DATOS", "data")
 DIR_SUBIDAS = DIR_DATOS / "subidas"
 
+# Los tres directorios de `data/` son tres cosas distintas, y por eso son tres:
+#
+#   subidas/   lo que mandó el cliente. Entrada.
+#   llm/       lo que contestó el modelo, crudo. El caché de la tesis.
+#   facturas/  el `doc` fusionado. La salida del pipeline, que es lo que sirve
+#              la API.
+#
+# El `doc` va aparte de `llm/` a propósito. `extraccion.py` guarda el texto
+# crudo y NO el parseado, porque el parseo es lo que se itera y guardar su
+# salida congelaría el bug en vez del dato. Eso sigue valiendo para `llm/`:
+# acá no se reemplaza nada, se agrega. Lo de `facturas/` es otro artefacto con
+# otro ciclo de vida —lo que la app le mostró al usuario y lo que va a
+# confirmar—, y ése sí tiene que quedar fijo aunque el parser cambie.
+DIR_FACTURAS = DIR_DATOS / "facturas"
+
 # Tiene que estar ANTES del import de `llm`: ver el docstring de arriba.
 # `setdefault` y no asignación directa, para que un `DIR_CACHE_LLM` exportado a
 # mano en la terminal siga ganando, igual que en el otro repo.
 os.environ.setdefault("DIR_CACHE_LLM", str(DIR_DATOS / "llm"))
 
 DIR_SUBIDAS.mkdir(parents=True, exist_ok=True)
+DIR_FACTURAS.mkdir(parents=True, exist_ok=True)
 
 # Los orígenes del frontend. Vacío = no se monta el middleware, que es lo que
 # corresponde si el frontend termina servido por este mismo FastAPI.
@@ -79,4 +95,24 @@ CORS_ORIGENES = [o.strip() for o in
 # Tope por hoja. Una foto de factura de un celular actual anda por los 2-5 MB.
 TOPE_BYTES = int(os.environ.get("TOPE_BYTES", 15 * 1024 * 1024))
 
-from llm.pipeline import extraer_factura  # noqa: E402  (ver el docstring)
+# La base. La ÚNICA variable sin default, y es la diferencia entre las rutas y
+# esto: si `DIR_DATOS` cae al default, los archivos van a parar a `data/` del
+# repo y ahí están, visibles. Una URL de base inventada por defecto —el típico
+# `localhost/postgres`— te conecta a una base que no es la tuya y el error
+# aparece recién cuando una query no encuentra una tabla.
+#
+# Vacía y no ausente: quien la necesita es `app/db.py`, y prefiere fallar al
+# abrir la conexión, con un mensaje que nombra el `.env`, antes que acá y
+# tumbando el import de un módulo que también sirve para otras cosas.
+DATABASE_URL = os.environ.get("DATABASE_URL", "")
+
+# Sólo lo que hace falta para PROCESAR. La lectura de una factura ya procesada
+# no pasa por acá: sale de `data/facturas/`, que es un `json.loads`. Que el
+# camino de lectura no dependa del pipeline es la razón de guardar el `doc`
+# fusionado, más que ahorrarse el trabajo de fusionarlo.
+#
+# `MODELO_FACTURA` viaja para dejar anotado en el `doc` guardado con qué se
+# extrajo: sin eso, un `data/facturas/` de hace dos semanas no dice a qué
+# modelo corresponde, que es el mismo problema que el sobre resuelve para el
+# caché.
+from llm.pipeline import MODELO_FACTURA, extraer_factura  # noqa: E402

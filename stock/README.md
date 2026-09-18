@@ -1,32 +1,68 @@
 # stock
 
-El backend. Hoy hace una sola cosa: recibe las fotos de una factura y devuelve lo
-que extrajo de ellas el pipeline B de `../tesis-facturas`.
+El backend. Recibe las fotos de una factura y devuelve lo que extrajo de ellas el
+pipeline B de `../tesis-facturas`.
 
-No hay base de datos todavía. Confirmar los datos, cargarlos y después buscarlos
-son los pasos siguientes.
+Ya hay base de datos, con el esquema del catálogo creado. Lo que todavía no está
+es el camino de escritura: `producto`, `alias` y `renglon_factura` existen y están
+vacías, y se llenan cuando exista la confirmación del usuario. Ver
+[El esquema](#el-esquema).
 
-## El endpoint
+## Los endpoints
 
 ```
+GET  /proveedores       los proveedores cargados
+POST /proveedores       {"nombre": "..."}  -> 201, o 409 si ya existe
+
 POST /facturas          multipart/form-data
-  proveedor : str       requerido
-  imagenes  : file[]    1..N, EN ORDEN DE HOJA
+  proveedor_id : int    requerido, de GET /proveedores
+  imagenes     : file[] 1..N, EN ORDEN DE HOJA
+
+GET  /facturas/{id}     la misma respuesta, sin llamar al modelo
 ```
 
 ```json
 {
   "id": "20260917-094742-850594",
-  "proveedor": "Distribuidora X",
+  "estado": "listo",
+  "proveedor": { "id": 1, "nombre": "uju", "clave": "uju" },
   "hojas": 2,
   "doc": { "items": [...], "totales": {...} },
   "avisos": ["hoja 2: el modelo no devolvió ningún item"]
 }
 ```
 
+### Por qué `proveedor` dejó de ser un string
+
+Porque es **media clave de matching**. Cuando el usuario confirme una factura se
+va a escribir `(proveedor_id, codigo) → producto_id`, y esa fila es lo que hace
+que la segunda vez que ese proveedor facture el mismo artículo se lo reconozca sin
+mirar la descripción — o sea, sin depender de que el modelo la haya leído igual.
+
+Con un `str` de formulario, "uju", "UJU" y "Uju " son tres proveedores. El alias
+guardado bajo uno no se encuentra bajo los otros y el sistema vuelve a preguntar
+por un producto que ya conocía. **No hay error visible: simplemente no aprende.**
+
+La defensa es la columna `clave`, que guarda el nombre normalizado con `clave()`
+de `nucleo/texto.py` (minúsculas, sin acentos ni separadores) y tiene un `UNIQUE`.
+Por eso `POST /proveedores {"nombre": "UJU"}` da 409 contra el `uju` sembrado.
+
+Lo que la normalización **no** ataja es "Dist. X" contra "Distribuidora X": son
+claves distintas y para la base son dos proveedores. Eso lo ataja `GET
+/proveedores` — que el frontend muestre una lista en vez de un campo de texto. La
+normalización cubre el error de tipeo; la lista, el de criterio.
+
 Una request es **una factura**, con todas sus hojas. El orden de `imagenes` es el
 orden de las hojas y decide cuál recuadro de totales gana en la fusión. Qué fotos
 van juntas lo resuelve el frontend: acá esa pregunta ya llega contestada.
+
+**`estado` vale siempre `"listo"`, y está a propósito.** Siendo el endpoint
+sincrónico, construir una respuesta ya significa que salió bien: un fallo es un
+4xx/5xx con `{"detail": ...}`. El campo está porque los valores que faltan son
+los que todavía no existen —`en_proceso → listo → confirmada`— y el primero en
+llegar va a ser `confirmada`, con la base de datos. Declararlo ahora cuesta un
+campo constante; no declararlo cuesta un frontend escrito asumiendo que toda
+factura que llega es una factura lista. El detalle está en `esquemas.py`.
 
 **`avisos` no es una lista de errores.** Una factura que el modelo leyó a medias
 devuelve 200 con el `doc` parcial y el aviso que explica qué le falta. Es la misma
@@ -35,12 +71,49 @@ frecuente: si devolviera 500 perderías la lectura parcial, que casi siempre sir
 
 | Código | Cuándo |
 |---|---|
-| 400 | lo que mandó el cliente no sirve: sin proveedor, archivo vacío, no es imagen, pesa de más |
+| 400 | lo que mandó el cliente no sirve: `proveedor_id` que no existe, archivo vacío, no es imagen, pesa de más |
+| 409 | `POST /proveedores` con un nombre cuya `clave` ya está |
 | 422 | falta un campo entero del formulario (lo tira FastAPI) |
 | 500 | no hay `NVIDIA_API_KEY`: es configuración de este server |
 | 502 | la llamada al modelo falló. Las fotos ya quedaron guardadas: el intento no se perdió |
 
-`http://localhost:8000/docs` tiene el formulario para subir una foto a mano.
+El `proveedor_id` se valida **antes** de escribir nada. Un id inexistente no deja
+fotos huérfanas en `data/subidas/` de una factura que después no se va a poder
+atribuir a nadie.
+
+### `GET /facturas/{id}`
+
+Devuelve el mismo `RespuestaFactura` que el POST, leyendo dos archivos. **No
+llama al modelo ni vuelve a fusionar las hojas**: la fusión corre una sola vez
+en la vida de una factura, en el POST, y deja el `doc` en
+`data/facturas/<id>.json`.
+
+Que el camino de lectura no dependa de `llm` es el punto, más que ahorrarse el
+trabajo de fusionar. El `doc` que sirve el GET es el mismo objeto que devolvió
+el POST, no uno reconstruido por un código que podría divergir, y sigue siendo
+el mismo el día que se toque el parser. Para una factura que alguien ya
+confirmó, eso es lo correcto: sus datos no cambian solos.
+
+Para qué sirve: iterar la pantalla de confirmación son decenas de recargas, y
+volver a subir la misma foto no las regala —cada subida genera un `id` nuevo, o
+sea otro `ruta_cache` y otra llamada paga. Subís una factura real una vez,
+anotás el `id`, y desarrollás el frontend contra ella gratis y siempre con el
+mismo dato. De paso es lo que hace que la confirmación sobreviva a un F5.
+
+Da 404 si no hay ninguna subida con ese `id`, y también si la subida existe pero
+no llegó a procesarse —el POST se cortó entre guardar las fotos y terminar la
+extracción.
+
+Da **409** en un caso distinto: la subida está y se procesó, pero su
+`proveedor_id` ya no existe en la base. Eso es un `scripts.db reset` con subidas
+viejas todavía en `data/`, o sea una inconsistencia entre el disco y la base, no
+un recurso ausente. El `meta.json` guarda el **id** y no el nombre a propósito:
+así renombrar un proveedor se ve en las facturas viejas, en vez de dejarlas
+mostrando el nombre que tenía el día que las subiste.
+
+El `id` que llega por la URL se valida contra el formato de `nuevo_id` antes de
+tocar el disco: sin eso, un `id` con `../` adentro leería archivos de afuera de
+`data/`.
 
 ## Correr
 
@@ -52,6 +125,9 @@ pip install -e ../tesis-facturas[llm]     # el pipeline, editable
 
 cp .env.example .env                      # y completalo
 
+docker compose up -d                      # la base
+python -m scripts.db reset                # esquema + seed
+
 uvicorn app.main:app --reload
 ```
 
@@ -62,28 +138,73 @@ en esta misma máquina**, porque `extraer_factura` corre dentro de este proceso.
 La `NVIDIA_API_KEY` puede ir en el `.env` de acá o en el de `tesis-facturas`. Si
 está en los dos, gana el de acá.
 
+### La base
+
+```bash
+python -m scripts.db reset    # borra todo, recrea desde db/schema.sql, siembra
+python -m scripts.db seed     # sólo el seed, idempotente
+python -m scripts.db check    # extensiones, tablas, conteos, contrato de items
+```
+
+**El contenedor escucha en 5442, no en 5432.** Los puertos de siempre suelen estar
+tomados por Postgres instalados como servicio, y Windows deja que el contenedor
+bindee encima sin error: la conexión termina en el Postgres equivocado y lo que
+ves es `la autentificación falló para el usuario «stock»` — que parece una
+contraseña mal puesta y es un puerto compartido. Si lo cambiás, cambialo en
+`docker-compose.yml` y en el `.env`.
+
+**No hay migraciones, y es una decisión.** Durante la tesis el esquema va a cambiar
+seguido y no hay datos que preservar, así que `reset` es total: `DROP SCHEMA public
+CASCADE` y de nuevo desde `db/schema.sql`. Lo que sobrevive es el seed, que está
+versionado en `db/`. Cuando exista un catálogo etiquetado a mano, ese etiquetado se
+vuelve otro archivo de seed y no filas sueltas en una base.
+
+Lo que compra ese "total": la medición de la resolución de renglones es
+**secuencial** —confirmar escribe aliases, así que la quinta factura se resuelve
+mejor que la primera— y eso sólo es reproducible si el punto de partida es siempre
+el mismo.
+
+Los nombres de los proveedores viven en `db/proveedores.json` y la `clave` la
+calcula `clave()` de `nucleo/texto.py` al sembrar, en vez de venir escrita en un
+`.sql`. Si viniera escrita habría dos definiciones de la misma cosa, y el día que
+`clave()` cambie las sembradas quedarían viejas: `POST /proveedores` con un nombre
+ya sembrado insertaría un duplicado en vez de dar 409.
+
 ## Qué queda en disco
 
 ```
 data/subidas/<id>_hoja1.jpeg    las fotos como llegaron
-data/subidas/<id>_meta.json     el proveedor, los nombres originales, la fecha
-data/llm/<id>_hoja1_<modelo>.json   la respuesta cruda del modelo
+data/subidas/<id>_meta.json     el proveedor_id, los nombres originales, la fecha
+data/llm/<id>_hoja1_<modelo>.json   la respuesta cruda del modelo, por hoja
+data/facturas/<id>.json         el `doc` fusionado: lo que sirve el GET
 ```
+
+Los tres directorios son tres cosas distintas: `subidas/` es lo que mandó el
+cliente, `llm/` lo que contestó el modelo, y `facturas/` el resultado del
+pipeline. El `doc` va aparte de `llm/` a propósito — `extraccion.py` guarda el
+texto crudo y **no** el parseado, porque el parseo es lo que se itera y guardar
+su salida congelaría el bug en vez del dato. Eso sigue valiendo para `llm/`:
+`facturas/` no reemplaza nada, agrega. Es otro artefacto con otro ciclo de
+vida, el que la app le mostró al usuario, y ése sí tiene que quedar fijo.
 
 El `id` va **en el nombre del archivo, no en una carpeta**, y no es cosmético:
 `llm.extraccion.ruta_cache` indexa el caché por `ruta.stem`. Con las hojas en
 `subidas/<id>/hoja1.jpg`, dos subidas distintas darían el mismo `stem` y la
 segunda leería la factura de la primera.
 
-Eso deja el caché del pipeline indexado por subida, y de ahí sale algo que el
-paso siguiente va a agradecer: **volver a armar el `doc` de una factura ya subida
-no cuesta ninguna llamada.** `a_documento` sobre el sobre guardado es una función
-pura, así que "traeme de nuevo la factura `<id>`" es leer un archivo. La base de
+"Traeme de nuevo la factura `<id>`" es entonces leer un archivo, y la base de
 datos recién hace falta cuando confirmás los datos, no para mostrarlos.
 
+Los sobres de `llm/` quedan igual, y eso es lo que hace recuperable el
+`facturas/<id>.json`: rehacerlo es fusionar los sobres de nuevo, sin pagar una
+llamada. Sirve si algún día cambia el **parseo**. Si lo que cambia es el
+**prompt**, no alcanza: el sobre guardado corresponde al prompt viejo y hay que
+volver a llamar.
+
 Lo que el caché **no** hace: si subís dos veces la misma foto, son dos `id`
-distintos y dos llamadas pagas. Deduplicar por hash del contenido es un cambio de
-una línea el día que moleste.
+distintos y dos llamadas pagas. Por eso existe `GET /facturas/{id}`: para volver a
+mirar una factura no hace falta volver a subirla. Deduplicar por hash del
+contenido es un cambio de una línea el día que moleste.
 
 ## Bordes conocidos
 
@@ -94,9 +215,47 @@ una línea el día que moleste.
 - **HEIC.** Un iPhone puede mandar `image/heic`. Se acepta y se guarda, pero el
   modelo probablemente no lo lea y vas a ver el aviso de "no traía JSON
   parseable". Convertir del lado del frontend, o acá, cuando aparezca el caso.
-- **`proveedor` no se usa todavía.** Se guarda en el `meta.json` y se devuelve,
-  nada más. No entra al `doc`: el contrato canónico es lo que hace comparables a
-  los dos pipelines, y agregarle un campo obligaría a `ocr/` a producirlo.
+- **`proveedor` no entra al `doc`.** Vive en el `meta.json` (como id) y en su
+  tabla. Fuera del `doc` a propósito: el contrato canónico es lo que hace
+  comparables a los dos pipelines, y agregarle un campo obligaría a `ocr/` a
+  producirlo.
+- **El catálogo está vacío y nada lo escribe.** `producto`, `alias` y
+  `renglon_factura` existen con sus índices, pero el camino de escritura es la
+  confirmación del usuario, que todavía no está.
+- **Importar `app/db.py` arrastra el pipeline.** `db.py` toma `DATABASE_URL` de
+  `config.py`, y `config.py` termina importando `llm`. Consecuencia:
+  `python -m scripts.db` crea de paso `data/subidas/` y `data/facturas/`, vuelca
+  `tesis-facturas/.env` en el entorno y exige el editable install. No rompe nada
+  hoy; se separa cuando el banco de resolución tenga que correr sin credencial.
+
+## El esquema
+
+```
+proveedor         quién emitió la factura. `clave` UNIQUE = nombre normalizado.
+producto          el catálogo: lo que el cliente busca y lo que tiene stock.
+alias             (proveedor_id, codigo) -> producto_id. La PK ES el lookup.
+renglon_factura   el hecho histórico: una fila por línea confirmada.
+```
+
+La decisión de fondo es separar **renglón** de **producto**. Los renglones son
+hechos inmutables ("el 17/9 el proveedor 3 me facturó esto a este precio"); el
+producto es una entidad durable con stock. Sin esa separación el stock no
+funciona: `ADHESIVO VINILICO STA X 250 GRS.` y `ADHESIVO VINILICO STA X250 GRS`
+son dos renglones y un solo producto.
+
+`renglon_factura` duplica los campos que ya están en `data/facturas/<id>.json`, y
+no son dos verdades: el JSON es lo que **el modelo leyó**, la fila es lo que **el
+usuario confirmó**, y pueden diferir porque la pantalla existe para corregir. El
+JSON es la procedencia, la fila es el dato consultable. `scripts.db check`
+verifica que esas columnas espejen `CAMPOS_ITEM` de `nucleo/esquema.py`, al estilo
+del `_verificar()` de `esquemas.py`.
+
+Los índices están puestos para lo que viene: `gin_trgm_ops` sobre `nombre_norm`
+tolera los typos de lectura (`ADRESIVO`) y los espacios que el modelo mueve
+(`X250` vs `X 250`); `presentacion_valor/unidad` es el bloqueo por atributos duros,
+que es lo que impide fusionar dos productos casi idénticos como texto —
+`adhesivo vinilico sta 250 grs` y `... 500 grs` dan **0.765 de similitud**, y sin
+el bloqueo el matcher los confundiría.
 
 ## Estructura
 
@@ -106,9 +265,16 @@ app/config.py      el .env, las rutas, y el puente al pipeline.
                    archivo a propósito: `llm/extraccion.py` lee DIR_CACHE_LLM en
                    el cuerpo del módulo, así que la variable tiene que estar
                    puesta antes.
+app/db.py          la conexión a Postgres, y nada más. No sabe de FastAPI.
+app/catalogo.py    las entidades durables. Hoy, proveedores. Funciones planas:
+                   el banco que va a medir la resolución las importa directo,
+                   sin levantar un server.
 app/subidas.py     bytes → archivos con nombre único. No sabe de FastAPI.
 app/esquemas.py    el contrato HTTP.
-app/main.py        la app y el endpoint.
+app/main.py        la app y los endpoints.
+db/schema.sql      el esquema. La fuente de verdad, se lee de corrido.
+db/proveedores.json  el seed.
+scripts/db.py      reset / seed / check.
 ```
 
 El endpoint es `def`, no `async def`: `extraer_factura` bloquea durante minutos y

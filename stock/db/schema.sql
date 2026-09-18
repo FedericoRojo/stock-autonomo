@@ -1,0 +1,208 @@
+-- schema.sql — la fuente de verdad del esquema. Se lee de corrido.
+--
+-- Lo aplica `python -m scripts.db reset`, que antes borra el schema entero. No
+-- hay migraciones a propósito: durante la tesis el esquema cambia seguido y no
+-- hay datos que preservar. Lo que sobrevive a un reset es `seed.sql`, que está
+-- versionado acá al lado.
+--
+-- La decisión que ordena todo el archivo es separar dos cosas que hoy viven
+-- juntas en `data/facturas/<id>.json`:
+--
+--   renglon_factura   hecho histórico, inmutable. "El 17/9 el proveedor 3 me
+--                     facturó esto a este precio."
+--   producto          entidad durable, editable, con stock. Es lo que el
+--                     cliente busca y lo que acumula cantidad.
+--
+-- Sin esa separación el stock no funciona: `ADHESIVO VINILICO STA X 250 GRS.` y
+-- `ADHESIVO VINILICO STA X250 GRS` son dos renglones y un solo producto, y si
+-- cada factura insertara filas nuevas la cantidad nunca se acumularía.
+--
+-- La tabla que une las dos es `alias`, y es el mecanismo de aprendizaje de todo
+-- el sistema. Ver su comentario más abajo.
+
+
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+CREATE EXTENSION IF NOT EXISTS vector;
+
+-- `unaccent` NO se instala, y es una decisión, no un olvido. La normalización
+-- corre en Python (`nucleo/texto.py`) y lo que se guarda ya viene normalizado,
+-- así que una sola función decide qué significa "el mismo texto" y la usan las
+-- dos puntas: el alta del producto y la búsqueda. Si además existiera un
+-- `unaccent` del lado de SQL habría dos definiciones y el día que difieran el
+-- matching se vuelve impredecible.
+--
+-- De regalo evita un problema conocido: `unaccent` no es IMMUTABLE, así que no
+-- se puede usar en una columna generada ni en un índice sin envolverla en una
+-- función propia marcada a mano.
+
+
+-- ---------------------------------------------------------------------------
+-- proveedor
+-- ---------------------------------------------------------------------------
+-- Es media clave de matching, y por eso deja de ser el texto libre que hoy
+-- recibe `POST /facturas`. Con un `str` del formulario, "uju", "UJU" y "Uju "
+-- serían tres proveedores y el paso de matching por código fallaría sin error
+-- visible: simplemente no encontraría el alias y preguntaría de nuevo.
+
+CREATE TABLE proveedor (
+  id     integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  nombre text NOT NULL,                    -- como se muestra, tal cual se cargó
+  clave  text NOT NULL UNIQUE,             -- nucleo.texto.clave(nombre)
+  creado timestamptz NOT NULL DEFAULT now()
+);
+
+-- `clave` la calcula `clave()` de `nucleo/texto.py`, que ya existía y hace
+-- exactamente esto: minúsculas, sin acentos, sin separadores. El UNIQUE sobre
+-- ella es lo que ataja el duplicado por mayúsculas o puntuación.
+--
+-- Lo que NO ataja es "Dist. X" contra "Distribuidora X": son claves distintas y
+-- para la base son dos proveedores. Eso lo resuelve que el usuario elija de una
+-- lista en vez de tipear, que es el motivo de `GET /proveedores`.
+
+
+-- ---------------------------------------------------------------------------
+-- producto
+-- ---------------------------------------------------------------------------
+-- El catálogo. Lo que el cliente busca y lo que tiene stock.
+
+CREATE TABLE producto (
+  id                  integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+
+  nombre              text NOT NULL,       -- canónico, editable por el usuario
+  nombre_norm         text NOT NULL,       -- normalizar(nombre): lo que se compara
+  ean                 text UNIQUE,         -- EAN/UPC. Raro en el corpus, pero es
+                                           -- identidad global cuando está.
+
+  -- Atributos de bloqueo. Salen de regex sobre la descripción, sin modelo.
+  -- Son los que impiden que el matching por texto fusione dos productos que se
+  -- escriben casi igual: `X 250 GRS` y `X 500 GRS` tienen similitud de
+  -- trigramas altísima y son cosas distintas. Si ambos lados tienen medida y
+  -- diferen, no es candidato; si a uno le falta, se degrada a texto.
+  presentacion_valor  numeric,
+  presentacion_unidad text,
+
+  -- Enriquecimiento. NULL hasta que corran el gazetteer de marcas y la pasada
+  -- de LLM que asigna categoría y alias. Que sean nullable es el punto: un
+  -- producto ya es buscable con `nombre_norm` + trigramas, así que nada de esto
+  -- bloquea, y para la cola larga puede no llenarse nunca.
+  marca               text,
+  categoria           text,                -- de taxonomía CERRADA, no inventada
+  alias_texto         text[] NOT NULL DEFAULT '{}',  -- "birome", "plasticola"
+  texto_busqueda      text,                -- nombre + marca + alias, concatenado
+
+  stock               numeric NOT NULL DEFAULT 0,
+  creado              timestamptz NOT NULL DEFAULT now(),
+  actualizado         timestamptz NOT NULL DEFAULT now(),
+
+  -- Full-text en español. La forma de DOS argumentos es obligatoria: con la de
+  -- uno, `to_tsvector(text)` depende de `default_text_search_config` y es
+  -- apenas STABLE, así que Postgres rechaza la columna generada. Con la config
+  -- explícita es IMMUTABLE y se puede almacenar e indexar.
+  --
+  -- Cae a `nombre_norm` mientras `texto_busqueda` sea NULL, que es el estado de
+  -- todo producto recién creado: la búsqueda funciona desde el minuto cero y
+  -- mejora sola cuando el enriquecimiento llena la otra columna.
+  fts tsvector GENERATED ALWAYS AS
+      (to_tsvector('spanish', coalesce(texto_busqueda, nombre_norm))) STORED
+);
+
+-- Trigramas: tolera los typos de lectura (`ADRESIVO` por `ADHESIVO`) y los
+-- espacios que el modelo pone o saca (`X250` vs `X 250`). El operador `%` usa
+-- este índice, que es lo que permite no escanear el catálogo entero por
+-- renglón.
+CREATE INDEX producto_norm_trgm ON producto USING gin (nombre_norm gin_trgm_ops);
+CREATE INDEX producto_busq_trgm ON producto USING gin (texto_busqueda gin_trgm_ops);
+
+CREATE INDEX producto_fts       ON producto USING gin (fts);
+CREATE INDEX producto_categoria ON producto (categoria);
+
+-- El índice del bloqueo por atributos duros.
+CREATE INDEX producto_bloqueo   ON producto (presentacion_valor, presentacion_unidad);
+
+-- La columna `embedding vector(N)` NO se crea todavía: N depende del modelo de
+-- embeddings, que se elige cuando se llegue a la búsqueda híbrida. La extensión
+-- ya está instalada, así que agregarla va a ser un ALTER y no un cambio de
+-- imagen de Docker.
+
+
+-- ---------------------------------------------------------------------------
+-- alias
+-- ---------------------------------------------------------------------------
+-- La tabla más importante del esquema, aunque sea la más chica.
+--
+-- Se escribe cuando el usuario confirma un renglón, y es lo que hace que el
+-- sistema se vuelva determinista con el uso: la SEGUNDA vez que un proveedor
+-- factura el mismo artículo, el match sale de acá, exacto, y el matching por
+-- texto no llega a correr. Eso vuelve al sistema inmune a que el modelo haya
+-- leído la descripción distinto esta vez — porque no mira la descripción.
+--
+-- Corolario que baja mucho la vara del matching por texto: sólo corre la
+-- primera vez que un proveedor factura un artículo. No es un clasificador que
+-- tenga que acertar, es una lista de sugerencias para alguien que ya está
+-- mirando la pantalla.
+
+CREATE TABLE alias (
+  proveedor_id integer NOT NULL REFERENCES proveedor(id) ON DELETE CASCADE,
+  codigo       text    NOT NULL,
+  producto_id  integer NOT NULL REFERENCES producto(id) ON DELETE CASCADE,
+
+  -- De qué campo del renglón salió: 'codigo' o 'codigo_proveedor'. NO es parte
+  -- de la clave y no se usa para buscar. Existe para poder medir cuál de los
+  -- dos está cargando realmente los matches, que es un dato que hoy no tenemos.
+  campo        text    NOT NULL,
+  origen       text    NOT NULL,   -- 'confirmacion' | 'seed'
+  creado       timestamptz NOT NULL DEFAULT now(),
+
+  -- La PK ES el índice del lookup. No hace falta ninguno más.
+  PRIMARY KEY (proveedor_id, codigo)
+);
+
+-- Un mismo producto puede tener dos filas del mismo proveedor —una por
+-- `codigo`, otra por `codigo_proveedor`— y está bien: son strings distintos y
+-- las dos apuntan al mismo `producto_id`.
+CREATE INDEX alias_producto ON alias (producto_id);
+
+
+-- ---------------------------------------------------------------------------
+-- renglon_factura
+-- ---------------------------------------------------------------------------
+-- El hecho histórico. Una fila por línea de una factura confirmada.
+--
+-- Duplica los campos que ya están en `data/facturas/<id>.json`, y eso no es
+-- tener dos verdades: no son el mismo hecho. El JSON es lo que el MODELO LEYÓ;
+-- esta fila es lo que el USUARIO CONFIRMÓ, y pueden diferir justamente porque
+-- la pantalla existe para corregir. El JSON es la procedencia, la fila es el
+-- dato consultable.
+
+CREATE TABLE renglon_factura (
+  id           integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  id_subida    text    NOT NULL,   -- el handle de data/facturas/<id>.json
+  proveedor_id integer NOT NULL REFERENCES proveedor(id),
+  fila         integer NOT NULL,   -- índice dentro de doc.items
+
+  -- Estas nueve espejan CAMPOS_ITEM de `nucleo/esquema.py`, en ese orden.
+  -- `scripts/db.py check` las compara contra la lista de allá y falla si se
+  -- desincronizan: un campo nuevo en el esquema canónico tiene que romper
+  -- fuerte, no aparecer como una columna que nadie escribe nunca.
+  codigo           text,
+  descripcion      text,
+  cantidad         numeric,
+  unidad           text,
+  precio_unitario  numeric,
+  descuento_pct    numeric,
+  importe          numeric,
+  codigo_barras    text,
+  codigo_proveedor text,
+
+  -- A qué producto resolvió. NULL mientras no esté confirmado.
+  producto_id  integer REFERENCES producto(id),
+  confirmado   timestamptz,
+
+  -- Una factura no puede tener dos veces la misma fila. Es lo que hace que
+  -- reenviar una confirmación sea idempotente en vez de duplicar el stock.
+  UNIQUE (id_subida, fila)
+);
+
+CREATE INDEX renglon_producto  ON renglon_factura (producto_id);
+CREATE INDEX renglon_proveedor ON renglon_factura (proveedor_id);
+CREATE INDEX renglon_subida    ON renglon_factura (id_subida);

@@ -11,3 +11,8 @@
 fastapi
 uvicorn[standard]
 python-multipart      # sin esto FastAPI no parsea multipart/form-data
+
+# La base. `[binary]` trae libpq compilada en la rueda: sin eso, en Windows hay
+# que tener Postgres instalado localmente para compilar, que es justo lo que el
+# docker-compose evita.
+psycopg[binary]
