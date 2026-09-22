@@ -51,7 +51,7 @@ from __future__ import annotations
 from collections import Counter
 from decimal import Decimal
 
-from .db import conexion
+from .db import transaccion
 from .normalizar import normalizar, numeros
 
 __all__ = ["PESOS", "buscar", "combinar", "jaccard"]
@@ -134,7 +134,7 @@ def combinar(filas: list[dict], nums_consulta: list[Decimal],
 
 def buscar(consulta: str, proveedor_id: int | None = None,
            codigo: str | None = None, k: int = 5,
-           pesos: dict[str, float] = PESOS) -> dict:
+           pesos: dict[str, float] = PESOS, cx=None) -> dict:
     """La cascada entera. Devuelve `{"via_alias": bool, "candidatos": [...]}`.
 
     Con `proveedor_id` y `codigo` intenta primero el alias exacto; si está,
@@ -143,11 +143,16 @@ def buscar(consulta: str, proveedor_id: int | None = None,
 
     Los candidatos vienen con sus señales y no sólo en orden: es lo que la
     tabla `busqueda` guarda para poder medir después qué señal disparó cada
-    match. Quien llama —el endpoint, el banco— es quien escribe ese log.
+    match. Quien llama —`confirmar()`, el banco— es quien escribe ese log.
+
+    `cx`: la conexión de quien llama (ver `db.transaccion`). Importa más acá
+    que en las otras: adentro de `confirmar()`, el renglón 2 tiene que ver el
+    producto que el renglón 1 acaba de crear sin commitear, y eso sólo pasa
+    desde la misma conexión.
     """
     if proveedor_id is not None and codigo:
-        with conexion() as cx:
-            fila = cx.execute(_POR_ALIAS, (proveedor_id, codigo)).fetchone()
+        with transaccion(cx) as cx_:
+            fila = cx_.execute(_POR_ALIAS, (proveedor_id, codigo)).fetchone()
         if fila is not None:
             return {"via_alias": True, "candidatos": [{
                 "producto_id": fila["producto_id"], "nombre": fila["nombre"],
@@ -159,6 +164,6 @@ def buscar(consulta: str, proveedor_id: int | None = None,
     if not norm:
         return {"via_alias": False, "candidatos": []}
 
-    with conexion() as cx:
-        filas = cx.execute(_CANDIDATOS, {"norm": norm, "nums": nums}).fetchall()
+    with transaccion(cx) as cx_:
+        filas = cx_.execute(_CANDIDATOS, {"norm": norm, "nums": nums}).fetchall()
     return {"via_alias": False, "candidatos": combinar(filas, nums, pesos)[:k]}

@@ -62,25 +62,24 @@ class Abortar(Exception):
     """Algo que quien corre el script tiene que arreglar antes de reintentar."""
 
 
-def sembrar(carpeta: Path = DIR_IMAGENES) -> tuple[int, int]:
-    """Siembra el catálogo. Devuelve (productos, aliases) escritos."""
+def cargar(carpeta: Path = DIR_IMAGENES) -> list[tuple[str, dict, list[dict]]]:
+    """El ground truth listo para usar: `[(factura, proveedor, items), ...]`.
+
+    En orden de nombre de archivo, con el proveedor ya resuelto contra la base
+    y los items en el esquema canónico. Lo comparten el seed y el banco
+    (`scripts/banco.py`): los dos tienen que leer exactamente el mismo corpus.
+    """
     facturas = carpeta / "respuestaEsperada"
     ruta_mapeo = carpeta / "proveedores.json"
     if not facturas.is_dir() or not ruta_mapeo.is_file():
         raise Abortar(f"en {carpeta} faltan respuestaEsperada/ o proveedores.json")
     mapeo = json.loads(ruta_mapeo.read_text(encoding="utf-8"))
 
-    with conexion() as cx:
-        n = cx.execute("SELECT count(*) AS n FROM producto").fetchone()["n"]
-    if n:
-        raise Abortar(f"el catálogo ya tiene {n} productos. "
-                      f"`python -m scripts.db reset` primero")
-
     # El mapeo trae nombres ("Ale"); la base, claves ("ale"). Se resuelve por
     # `clave()` para que la diferencia de mayúsculas no invente un proveedor.
     por_clave = {p["clave"]: p for p in catalogo.listar()}
 
-    total_p = total_a = 0
+    salida = []
     for ruta in sorted(facturas.glob("*.json")):
         nombre_prov = mapeo.get(ruta.stem)
         if nombre_prov is None:
@@ -90,10 +89,24 @@ def sembrar(carpeta: Path = DIR_IMAGENES) -> tuple[int, int]:
             raise Abortar(f"{ruta.name}: el proveedor {nombre_prov!r} no está en "
                           f"la base. Agregalo a db/proveedores.json y corré "
                           f"`python -m scripts.db seed`")
-
         doc, _ = desde_ground_truth(ruta)
+        salida.append((ruta.stem, prov, doc["items"]))
+    return salida
+
+
+def sembrar(carpeta: Path = DIR_IMAGENES) -> tuple[int, int]:
+    """Siembra el catálogo. Devuelve (productos, aliases) escritos."""
+    with conexion() as cx:
+        n = cx.execute("SELECT count(*) AS n FROM producto").fetchone()["n"]
+    if n:
+        raise Abortar(f"el catálogo ya tiene {n} productos. "
+                      f"`python -m scripts.db reset` primero")
+
+    total_p = total_a = 0
+    for factura, prov, items in cargar(carpeta):
+        ruta = Path(f"{factura}.json")   # sólo para los mensajes
         productos = aliases = 0
-        for i, it in enumerate(doc["items"]):
+        for i, it in enumerate(items):
             if not it["descripcion"]:
                 raise Abortar(f"{ruta.name} fila {i}: renglón sin descripción")
             prod = catalogo.crear_producto(it["descripcion"])

@@ -18,7 +18,12 @@ POST /facturas          multipart/form-data
   proveedor_id : int    requerido, de GET /proveedores
   imagenes     : file[] 1..N, EN ORDEN DE HOJA
 
-GET  /facturas/{id}     la misma respuesta, sin llamar al modelo
+GET  /facturas/{id}     la misma respuesta, sin llamar al modelo;
+                        `estado` dice si ya se confirmó
+
+GET  /facturas/{id}/candidatos?k=5   un top-k de productos por renglón
+POST /facturas/{id}/confirmar        cada renglón decidido; todo o nada
+GET  /productos?q=cinta%2020%20mm    búsqueda manual en el catálogo
 ```
 
 ```json
@@ -56,13 +61,12 @@ Una request es **una factura**, con todas sus hojas. El orden de `imagenes` es e
 orden de las hojas y decide cuál recuadro de totales gana en la fusión. Qué fotos
 van juntas lo resuelve el frontend: acá esa pregunta ya llega contestada.
 
-**`estado` vale siempre `"listo"`, y está a propósito.** Siendo el endpoint
-sincrónico, construir una respuesta ya significa que salió bien: un fallo es un
-4xx/5xx con `{"detail": ...}`. El campo está porque los valores que faltan son
-los que todavía no existen —`en_proceso → listo → confirmada`— y el primero en
-llegar va a ser `confirmada`, con la base de datos. Declararlo ahora cuesta un
-campo constante; no declararlo cuesta un frontend escrito asumiendo que toda
-factura que llega es una factura lista. El detalle está en `esquemas.py`.
+**`estado` es `"listo"` o `"confirmada"`.** El POST siempre devuelve `listo`:
+siendo sincrónico, construir una respuesta ya significa que salió bien, y un
+fallo es un 4xx/5xx con `{"detail": ...}`. `confirmada` lo devuelve el GET, y
+no sale del flujo de control sino de un dato: ¿hay filas en `renglon_factura`
+para este `id`? Es lo que impide cargar dos veces la misma factura. Queda
+`en_proceso` sin usar, para el día que el procesamiento se vaya a background.
 
 **`avisos` no es una lista de errores.** Una factura que el modelo leyó a medias
 devuelve 200 con el `doc` parcial y el aviso que explica qué le falta. Es la misma
@@ -72,7 +76,7 @@ frecuente: si devolviera 500 perderías la lectura parcial, que casi siempre sir
 | Código | Cuándo |
 |---|---|
 | 400 | lo que mandó el cliente no sirve: `proveedor_id` que no existe, archivo vacío, no es imagen, pesa de más |
-| 409 | `POST /proveedores` con un nombre cuya `clave` ya está |
+| 409 | `POST /proveedores` con un nombre cuya `clave` ya está; `POST /facturas/{id}/confirmar` de una factura ya confirmada |
 | 422 | falta un campo entero del formulario (lo tira FastAPI) |
 | 500 | no hay `NVIDIA_API_KEY`: es configuración de este server |
 | 502 | la llamada al modelo falló. Las fotos ya quedaron guardadas: el intento no se perdió |
@@ -115,6 +119,52 @@ El `id` que llega por la URL se valida contra el formato de `nuevo_id` antes de
 tocar el disco: sin eso, un `id` con `../` adentro leería archivos de afuera de
 `data/`.
 
+### Candidatos, confirmación y búsqueda manual
+
+El flujo de la pantalla es: subir → pedir candidatos → mostrar la tabla con un
+top-k por fila y un cuadro de búsqueda → confirmar.
+
+**`GET /facturas/{id}/candidatos`** corre `buscar()` una vez por renglón, con
+el proveedor de la factura y el código que leyó el modelo. Si ese código ya
+tiene alias, el renglón viene resuelto (`via_alias: true`) y el único candidato
+es la respuesta. Cada candidato trae sus señales (`trgm`, `fts`, `jaccard_num`,
+`score`, `via`) y no sólo el orden. **No escribe nada**, ni el log: se puede
+recargar mil veces.
+
+**`POST /facturas/{id}/confirmar`** recibe todas las filas del `doc`, cada una
+con exactamente una decisión —`producto_id`, `nuevo: {nombre}` o
+`descartar: true`— y el `item` tal como el usuario lo confirmó, que puede
+diferir de lo leído porque la pantalla existe para corregir. Se escribe **todo
+o nada** en una transacción: el renglón como hecho histórico, el producto
+nuevo si lo hay, `stock += cantidad`, el alias `(proveedor, codigo) → producto`
+y el log de búsqueda. Faltan filas → 400. Ya estaba confirmada → 409.
+
+```json
+{ "renglones": [
+    { "fila": 0, "item": { "codigo": "1335487", "descripcion": "...", "cantidad": 2 },
+      "producto_id": 34 },
+    { "fila": 1, "item": { ... }, "nuevo": { "nombre": "LINTERNA TACTICA C/ZOOM P90" } },
+    { "fila": 2, "item": { "descripcion": "FLETE", "cantidad": 1 }, "descartar": true }
+] }
+```
+
+**El log `busqueda` se escribe al confirmar, no al pedir candidatos**, y
+corriendo `buscar()` de nuevo, en orden, sobre la misma transacción. Eso hace
+dos cosas. Primero, el log es una función pura de (estado de la base, factura,
+orden): reproducible, que es lo que el banco necesita, y sin ids de búsqueda
+viajando al frontend. Segundo, captura algo que "loguear lo que se vio" no
+puede: el renglón 2 ve el producto que el renglón 1 acaba de crear. Cuando
+`CINTA ... LISO B` se confirma como nuevo, el log dice que el sistema hubiera
+puesto `LISO O` primero y que la respuesta correcta era "nuevo" — un falso
+positivo en el top-1, que es dato para la curva de aprendizaje.
+
+Si el paso por alias propuso un producto y el usuario eligió otro, el alias se
+**reasigna**: quien confirma mirando la pantalla tiene la última palabra.
+
+**`GET /productos?q=`** es la misma `buscar()` sin proveedor, para el cuadro de
+texto: cuando ningún candidato del renglón sirve, el usuario busca a mano y
+elige, o escribe uno nuevo. No se loguea: no es una propuesta del sistema.
+
 ## Correr
 
 ```bash
@@ -147,7 +197,11 @@ python -m scripts.db seed     # sólo el seed, idempotente
 python -m scripts.db check    # extensiones, tablas, conteos, contrato de items
 python -m scripts.catalogo    # el catálogo de prueba: los 68 productos del ground truth
 python -m scripts.buscar "adhesivo vinilico x250 grs"   # la búsqueda a mano, con señales
+python -m scripts.banco       # la curva de aprendizaje: reset + el corpus dos veces
 ```
+
+`scripts.banco` **deja la base como terminó** (tres confirmaciones por
+factura). Para volver al catálogo de prueba: `reset` + `catalogo`.
 
 `scripts.catalogo` va **aparte de `reset`** a propósito. `reset` deja el estado
 del que arranca cada medición, y para el banco que mide la curva de aprendizaje
@@ -277,11 +331,14 @@ filtro estricto excluiría a un nombre de su propio match.
 ## Estructura
 
 ```
-app/config.py      el .env, las rutas, y el puente al pipeline.
-                   EL ÚNICO que importa `llm`, y el import va al final del
-                   archivo a propósito: `llm/extraccion.py` lee DIR_CACHE_LLM en
-                   el cuerpo del módulo, así que la variable tiene que estar
-                   puesta antes.
+app/entorno.py     el .env, las rutas y DATABASE_URL. No importa nada del
+                   proyecto ni crea directorios: la base, los scripts y el
+                   banco lo usan sin cargar el pipeline.
+app/config.py      el puente al pipeline. EL ÚNICO que importa `llm`, y el
+                   import va al final del archivo a propósito:
+                   `llm/extraccion.py` lee DIR_CACHE_LLM en el cuerpo del
+                   módulo, así que la variable tiene que estar puesta antes.
+                   Sólo `main.py` lo importa.
 app/db.py          la conexión a Postgres, y nada más. No sabe de FastAPI.
 app/catalogo.py    las entidades durables. Hoy, proveedores. Funciones planas:
                    el banco que va a medir la resolución las importa directo,
@@ -295,8 +352,17 @@ app/buscar.py      la cascada: alias exacto → candidatos por trigramas, full-t
                    fijos en Python → top-k con las señales de cada uno. El
                    puntaje va en Python para que la ablación sea poner un peso
                    en cero.
+app/confirmar.py   el camino de escritura: renglón + producto nuevo + stock +
+                   alias + log, todo o nada en una transacción. Corre
+                   `buscar()` de nuevo por renglón, en orden, para que el log
+                   sea reproducible. Lo llama el endpoint y el banco.
 scripts/catalogo.py  siembra los 68 productos del ground truth. Aparte de reset.
 scripts/buscar.py  probar la búsqueda a mano y ver las señales.
+scripts/banco.py   la curva de aprendizaje: el corpus dos veces (nuevo →
+                   recompra con código → recompra sin código y dañada), medida
+                   desde la tabla `busqueda`.
+scripts/perturbaciones.py  cómo se daña una descripción. Las mismas para los
+                   tests y para el banco.
 app/subidas.py     bytes → archivos con nombre único. No sabe de FastAPI.
 app/esquemas.py    el contrato HTTP.
 app/main.py        la app y los endpoints.

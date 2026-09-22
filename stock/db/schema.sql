@@ -235,7 +235,14 @@ CREATE INDEX renglon_subida    ON renglon_factura (id_subida);
 
 CREATE TABLE busqueda (
   id           integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-  consulta     text    NOT NULL,             -- lo que entró, crudo
+
+  -- De qué renglón de qué factura salió esta búsqueda. NULL cuando la hizo
+  -- alguien desde el cuadro de búsqueda manual, sin factura. Es lo que permite
+  -- agrupar el log por factura y ponerlo en orden para la curva.
+  id_subida    text,
+  fila         integer,
+
+  consulta     text    NOT NULL,             -- lo que entró, crudo: lo LEÍDO, no lo corregido
   proveedor_id integer REFERENCES proveedor(id),
   codigo       text,
   via_alias    boolean NOT NULL,             -- resuelta por alias exacto, sin llegar al texto
@@ -253,3 +260,4 @@ CREATE TABLE busqueda (
 );
 
 CREATE INDEX busqueda_proveedor ON busqueda (proveedor_id);
+CREATE INDEX busqueda_subida    ON busqueda (id_subida, fila);

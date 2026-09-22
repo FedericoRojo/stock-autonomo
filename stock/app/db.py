@@ -31,9 +31,9 @@ from typing import Generator
 import psycopg
 from psycopg.rows import dict_row
 
-from .config import DATABASE_URL
+from .entorno import DATABASE_URL
 
-__all__ = ["conexion", "SinBaseDeDatos"]
+__all__ = ["conexion", "transaccion", "SinBaseDeDatos"]
 
 
 class SinBaseDeDatos(RuntimeError):
@@ -67,3 +67,27 @@ def conexion() -> Generator[psycopg.Connection, None, None]:
             f"no pude conectarme a la base ({e}). ¿Está levantado el "
             f"contenedor? `docker compose up -d`"
         ) from e
+
+
+@contextmanager
+def transaccion(cx: psycopg.Connection | None = None
+                ) -> Generator[psycopg.Connection, None, None]:
+    """La conexión que te pasaron, o una nueva que se commitea y cierra sola.
+
+    Es lo que permite que `crear_producto`, `vincular` y `buscar` sirvan en dos
+    situaciones sin tener dos versiones: sueltas (el seed, un endpoint de
+    proveedores) abren y commitean su propia conexión, como siempre; adentro de
+    `confirmar()` reciben la de él y **no commitean** — commitea el dueño al
+    salir, o hace rollback de todo si algo lanza en el medio.
+
+    La regla, en una línea: si pasás `cx`, acá no se commitea nada. Es lo que
+    hace que confirmar una factura de 44 renglones sea una transacción y no 44,
+    y también lo que permite que `buscar()` vea, para el renglón 2, el producto
+    que el renglón 1 acaba de crear sin commitear: Postgres no muestra filas de
+    una transacción ajena, pero sí las propias.
+    """
+    if cx is not None:
+        yield cx
+    else:
+        with conexion() as nueva:
+            yield nueva

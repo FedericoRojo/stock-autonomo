@@ -1,36 +1,58 @@
-"""main.py — la app y el endpoint.
+"""main.py — la app y los endpoints.
 
-    POST /facturas          multipart/form-data
-      proveedor : str       requerido
-      imagenes  : file[]    1..N, EN ORDEN DE HOJA
+    GET  /proveedores                  la lista para elegir
+    POST /proveedores                  uno nuevo; 409 si ya existe
 
-    GET  /facturas/{id}     lo mismo que devolvió el POST, sin llamar al modelo
+    POST /facturas                     multipart/form-data
+      proveedor_id : int               requerido
+      imagenes     : file[]            1..N, EN ORDEN DE HOJA
+    GET  /facturas/{id}                lo mismo que devolvió el POST, sin llamar
+                                       al modelo; `estado` dice si ya se confirmó
+    GET  /facturas/{id}/candidatos     un top-k de productos por renglón
+    POST /facturas/{id}/confirmar      el usuario decidió cada renglón; se escribe
+                                       todo o nada. 409 si ya estaba confirmada
 
-Una request es **una factura**, con todas sus hojas. El orden en que vienen las
-imágenes es el orden de las hojas, y eso no es un detalle: la fusión toma el
-recuadro de totales de la última hoja que traiga uno. Quién decide qué fotos van
-juntas es el frontend; para cuando llega acá esa pregunta ya está contestada y
-este módulo nunca ve un booleano de "son la misma factura".
+    GET  /productos?q=                 búsqueda manual, para cuando ningún
+                                       candidato sirve
+
+Una request a `POST /facturas` es **una factura**, con todas sus hojas. El
+orden en que vienen las imágenes es el orden de las hojas, y eso no es un
+detalle: la fusión toma el recuadro de totales de la última hoja que traiga
+uno. Quién decide qué fotos van juntas es el frontend; para cuando llega acá
+esa pregunta ya está contestada y este módulo nunca ve un booleano de "son la
+misma factura".
+
+El flujo completo, desde el frontend: subir (POST /facturas) → pedir
+candidatos (GET .../candidatos) → mostrar la tabla con un top-k por fila y un
+cuadro de búsqueda manual (GET /productos) → confirmar (POST .../confirmar).
+Después de eso, la misma factura resuelta por alias la próxima vez.
 
 Para probarlo a mano: `http://localhost:8000/docs` tiene el formulario de subida.
 """
 
 from __future__ import annotations
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 
 from . import catalogo
+from .buscar import buscar
 from .catalogo import ProveedorDuplicado
-from .config import CORS_ORIGENES, MODELO_FACTURA, extraer_factura
-from .esquemas import Proveedor, ProveedorNuevo, RespuestaFactura
+from .config import MODELO_FACTURA, extraer_factura
+from .confirmar import (ConfirmacionInvalida, YaConfirmada, confirmar,
+                        esta_confirmada)
+from .entorno import CORS_ORIGENES
+from .esquemas import (Candidato, CandidatosFactura, CandidatosRenglon,
+                       ConfirmacionFactura, Proveedor, ProveedorNuevo,
+                       RespuestaFactura, ResumenConfirmacion)
 from .subidas import (HojaEntrante, SubidaInvalida, guardar,
                       guardar_extraccion, leer_extraccion, leer_meta)
 
 app = FastAPI(
     title="stock",
-    description="Recibe fotos de facturas y devuelve lo que extrajo el pipeline.",
-    version="0.1.0",
+    description="Recibe fotos de facturas, propone a qué productos corresponde "
+                "cada renglón, y carga el stock cuando el usuario confirma.",
+    version="0.2.0",
 )
 
 # El browser bloquea la request antes de que salga si el frontend vive en otro
@@ -45,6 +67,10 @@ if CORS_ORIGENES:
         allow_headers=["*"],
     )
 
+
+# ---------------------------------------------------------------------------
+# proveedores
+# ---------------------------------------------------------------------------
 
 @app.get("/proveedores", response_model=list[Proveedor])
 def listar_proveedores() -> list[Proveedor]:
@@ -75,6 +101,10 @@ def crear_proveedor(body: ProveedorNuevo) -> Proveedor:
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
 
+
+# ---------------------------------------------------------------------------
+# facturas
+# ---------------------------------------------------------------------------
 
 @app.post("/facturas", response_model=RespuestaFactura)
 def subir_factura(
@@ -131,35 +161,14 @@ def subir_factura(
                             hojas=len(rutas), doc=doc, avisos=avisos)
 
 
-@app.get("/facturas/{id_subida}", response_model=RespuestaFactura)
-def ver_factura(id_subida: str) -> RespuestaFactura:
-    """Una factura ya procesada. Dos `json.loads` y nada más.
+def _factura(id_subida: str) -> tuple[dict, dict, dict]:
+    """`(meta, extraccion, proveedor)` de una factura procesada, o la HTTPException.
 
-    **No llama al modelo ni vuelve a fusionar las hojas.** La fusión corrió una
-    sola vez, en el POST, y dejó el `doc` en `data/facturas/<id>.json`; acá se
-    lee. Para quien consulta, una factura es un documento: que haya entrado
-    como tres fotos es un detalle de cómo llegó y no sobrevive hasta acá.
-
-    Que este camino no dependa de `llm` es el punto, más que ahorrarse el
-    trabajo de fusionar. El `doc` que sirve el GET es el mismo objeto que
-    devolvió el POST, no uno reconstruido por un código que podría divergir, y
-    sigue siendo el mismo el día que se toque el parser. Para una factura que
-    alguien ya confirmó, eso es lo correcto: sus datos no cambian solos.
-
+    Lo comparten los tres endpoints que arrancan de una factura que ya existe.
     Lee dos archivos porque son dos hechos distintos y cada uno vive en un
     lugar: `meta.json` dice qué se subió —el proveedor, cuántas hojas—, y
     `facturas/<id>.json` dice qué se extrajo. Duplicar el proveedor en los dos
     sería tener dos verdades el día que se pueda editar.
-
-    Lo que sirve es del `MODELO_FACTURA` con el que se procesó, que quedó
-    anotado en el archivo. Cambiar el modelo no invalida lo ya extraído: esta
-    factura se leyó con el de entonces, y eso es un dato, no una inconsistencia.
-
-    Para el frontend: subís una factura real una vez, anotás el `id`, y
-    desarrollás la pantalla de confirmación contra ella gratis y con el mismo
-    dato siempre. Volver a subir la misma foto NO es gratis —otro `id`, otro
-    `ruta_cache`, otra llamada paga—, así que ésta es la forma de iterar sin
-    gastar cuota.
     """
     meta = leer_meta(id_subida)
     if meta is None:
@@ -191,6 +200,116 @@ def ver_factura(id_subida: str) -> RespuestaFactura:
                     f"{meta['proveedor_id']}, que no existe en la base. "
                     f"¿Corriste `scripts.db reset` con subidas viejas en data/?"))
 
-    return RespuestaFactura(id=id_subida, proveedor=proveedor,
-                            hojas=len(meta["hojas"]), doc=extraccion["doc"],
-                            avisos=extraccion["avisos"])
+    return meta, extraccion, proveedor
+
+
+@app.get("/facturas/{id_subida}", response_model=RespuestaFactura)
+def ver_factura(id_subida: str) -> RespuestaFactura:
+    """Una factura ya procesada. Dos `json.loads` y una consulta de estado.
+
+    **No llama al modelo ni vuelve a fusionar las hojas.** La fusión corrió una
+    sola vez, en el POST, y dejó el `doc` en `data/facturas/<id>.json`; acá se
+    lee. Para quien consulta, una factura es un documento: que haya entrado
+    como tres fotos es un detalle de cómo llegó y no sobrevive hasta acá.
+
+    Que este camino no dependa de `llm` es el punto, más que ahorrarse el
+    trabajo de fusionar. El `doc` que sirve el GET es el mismo objeto que
+    devolvió el POST, no uno reconstruido por un código que podría divergir, y
+    sigue siendo el mismo el día que se toque el parser. Para una factura que
+    alguien ya confirmó, eso es lo correcto: sus datos no cambian solos.
+
+    Lo que sirve es del `MODELO_FACTURA` con el que se procesó, que quedó
+    anotado en el archivo. Cambiar el modelo no invalida lo ya extraído: esta
+    factura se leyó con el de entonces, y eso es un dato, no una inconsistencia.
+
+    Para el frontend: subís una factura real una vez, anotás el `id`, y
+    desarrollás la pantalla de confirmación contra ella gratis y con el mismo
+    dato siempre. Volver a subir la misma foto NO es gratis —otro `id`, otro
+    `ruta_cache`, otra llamada paga—, así que ésta es la forma de iterar sin
+    gastar cuota.
+    """
+    meta, extraccion, proveedor = _factura(id_subida)
+    return RespuestaFactura(
+        id=id_subida,
+        estado="confirmada" if esta_confirmada(id_subida) else "listo",
+        proveedor=proveedor, hojas=len(meta["hojas"]),
+        doc=extraccion["doc"], avisos=extraccion["avisos"])
+
+
+@app.get("/facturas/{id_subida}/candidatos", response_model=CandidatosFactura)
+def candidatos_factura(
+    id_subida: str,
+    k: int = Query(5, ge=1, le=20, description="Cuántos candidatos por renglón."),
+) -> CandidatosFactura:
+    """Para cada renglón, los productos que pueden ser, en orden.
+
+    Es `buscar()` una vez por fila, con el proveedor de la factura y el código
+    que leyó el modelo: si ese código ya tiene alias, el renglón viene
+    resuelto (`via_alias`) y el único candidato es la respuesta.
+
+    Esto NO escribe nada, ni siquiera el log. El log lo escribe `confirmar`,
+    corriendo la misma búsqueda de nuevo en el momento de confirmar. Así el
+    frontend puede pedir esto tantas veces como quiera —recargar, volver
+    mañana— sin dejar rastro, y lo que se mide es lo que el sistema propone,
+    no cuántas veces alguien miró la pantalla.
+    """
+    meta, extraccion, proveedor = _factura(id_subida)
+    renglones = []
+    for fila, item in enumerate(extraccion["doc"]["items"]):
+        r = buscar(item.get("descripcion") or "", proveedor["id"],
+                   item.get("codigo"), k=k)
+        renglones.append(CandidatosRenglon(
+            fila=fila, descripcion=item.get("descripcion"),
+            codigo=item.get("codigo"), via_alias=r["via_alias"],
+            candidatos=[Candidato(**c) for c in r["candidatos"]]))
+    return CandidatosFactura(id=id_subida, proveedor=proveedor,
+                             renglones=renglones)
+
+
+@app.post("/facturas/{id_subida}/confirmar", response_model=ResumenConfirmacion)
+def confirmar_factura(id_subida: str,
+                      body: ConfirmacionFactura) -> ResumenConfirmacion:
+    """El usuario decidió cada renglón. Se escribe todo, o nada.
+
+    Un renglón puede ir a un producto del catálogo, a uno nuevo, o descartarse.
+    Todas las filas del `doc` tienen que venir decididas, o es 400: una factura
+    confirmada a medias no es un estado que exista. 409 si ya estaba
+    confirmada, porque confirmar dos veces cargaría el stock dos veces.
+
+    El `item` de cada renglón es lo que el usuario confirmó y puede diferir de
+    lo que devolvió el GET: la pantalla existe para corregir. Lo que se guarda
+    es lo confirmado; lo leído queda en `data/facturas/<id>.json` como
+    procedencia.
+    """
+    meta, extraccion, proveedor = _factura(id_subida)
+    try:
+        resumen = confirmar(
+            id_subida, proveedor["id"], extraccion["doc"]["items"],
+            [r.model_dump() for r in body.renglones])
+    except YaConfirmada as e:
+        raise HTTPException(status_code=409, detail=str(e)) from e
+    except ConfirmacionInvalida as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    except ValueError as e:
+        # `crear_producto` con un nombre sin letras ni dígitos.
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    return ResumenConfirmacion(**resumen)
+
+
+# ---------------------------------------------------------------------------
+# productos
+# ---------------------------------------------------------------------------
+
+@app.get("/productos", response_model=list[Candidato])
+def buscar_productos(
+    q: str = Query(..., min_length=1, description="Texto libre."),
+    k: int = Query(10, ge=1, le=50),
+) -> list[Candidato]:
+    """Búsqueda manual en el catálogo. Sin proveedor, así que sin alias.
+
+    Es la misma `buscar()` de los candidatos, para el cuadro de texto de la
+    pantalla de confirmación: cuando ningún candidato del renglón sirve, el
+    usuario busca a mano y elige, o crea uno nuevo. No se loguea: no es una
+    propuesta del sistema para un renglón, es alguien buscando.
+    """
+    return [Candidato(**c) for c in buscar(q, k=k)["candidatos"]]

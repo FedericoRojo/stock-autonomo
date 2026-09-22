@@ -33,7 +33,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import NamedTuple, Sequence
 
-from .config import DIR_FACTURAS, DIR_SUBIDAS, TOPE_BYTES
+from .entorno import DIR_FACTURAS, DIR_SUBIDAS, TOPE_BYTES
 
 __all__ = ["HojaEntrante", "SubidaInvalida", "guardar", "guardar_extraccion",
            "leer_extraccion", "leer_meta", "nuevo_id"]
@@ -103,6 +103,10 @@ def guardar(proveedor_id: int, hojas: Sequence[HojaEntrante]) -> tuple[str, list
                 f"una imagen")
 
     id_subida = nuevo_id()
+    # El directorio lo crea quien escribe, no quien importa: así `entorno.py`
+    # se puede importar sin tocar el disco, y `scripts.db` deja de crear
+    # `data/subidas/` de paso.
+    DIR_SUBIDAS.mkdir(parents=True, exist_ok=True)
     rutas, detalle = [], []
     for n, hoja in enumerate(hojas, start=1):
         ruta = DIR_SUBIDAS / f"{id_subida}_hoja{n}{_extension(hoja)}"
@@ -174,6 +178,7 @@ def guardar_extraccion(id_subida: str, doc: dict, avisos: list[str],
     es lo que permite rehacer este archivo sin pagar una llamada si algún día
     cambia el parseo.
     """
+    DIR_FACTURAS.mkdir(parents=True, exist_ok=True)
     destino = DIR_FACTURAS / f"{id_subida}.json"
     destino.write_text(
         json.dumps({"id": id_subida, "modelo": modelo,

@@ -36,7 +36,10 @@ from pydantic import BaseModel, Field
 from nucleo.esquema import CAMPOS_ITEM, ESQUEMA
 
 __all__ = ["ItemFactura", "TotalesFactura", "DocumentoFactura",
-           "RespuestaFactura", "Proveedor", "ProveedorNuevo"]
+           "RespuestaFactura", "Proveedor", "ProveedorNuevo",
+           "Candidato", "CandidatosRenglon", "CandidatosFactura",
+           "ProductoNuevo", "RenglonConfirmado", "ConfirmacionFactura",
+           "ResumenConfirmacion"]
 
 
 class ProveedorNuevo(BaseModel):
@@ -169,9 +172,12 @@ class RespuestaFactura(BaseModel):
     id: str = Field(description="El handle de esta subida. Nombra las fotos "
                                 "guardadas y su caché, y es con lo que el "
                                 "frontend va a volver a pedir esta factura.")
-    estado: Literal["listo"] = Field(
+    estado: Literal["listo", "confirmada"] = Field(
         "listo",
-        description="En qué punto del ciclo de vida está esta factura.")
+        description="En qué punto del ciclo de vida está esta factura. "
+                    "`confirmada` es un dato, no flujo de control: hay filas "
+                    "en `renglon_factura` para este id. Una factura confirmada "
+                    "no se confirma dos veces (409).")
     proveedor: Proveedor = Field(
         description="Quién emitió la factura. Es un objeto y no el string que "
                     "era antes porque su `id` es media clave de matching: "
@@ -189,6 +195,89 @@ class RespuestaFactura(BaseModel):
                                           "una factura leída a medias devuelve "
                                           "200 con el `doc` parcial y el aviso "
                                           "que explica qué le falta.")
+
+
+class Candidato(BaseModel):
+    """Un producto que la búsqueda propuso, con las señales que lo pusieron ahí.
+
+    Las señales se publican y no sólo el orden, y no es para debug: es lo que
+    la tabla `busqueda` guarda para medir después qué señal disparó cada
+    match. `None` en una señal es "no se pudo opinar" (sin números de un lado,
+    o resuelto por alias sin mirar el texto), que no es lo mismo que 0.
+    """
+
+    producto_id: int
+    nombre: str
+    trgm: float | None = Field(None, description="Similitud de trigramas, [0, 1].")
+    fts: float | None = Field(None, description="Full-text, relativo al mejor "
+                                                "candidato de ESTA búsqueda.")
+    jaccard_num: float | None = Field(None, description="Jaccard entre los "
+                                                        "números de los dos lados.")
+    score: float | None = None
+    rank: int
+    via: list[str] = Field(description="Por qué puertas entró: alias, trgm, "
+                                       "fts, num.")
+
+
+class CandidatosRenglon(BaseModel):
+    fila: int
+    descripcion: str | None
+    codigo: str | None
+    via_alias: bool = Field(description="Resuelto por `(proveedor, codigo)` "
+                                        "exacto: el único candidato es la "
+                                        "respuesta, el texto no se miró.")
+    candidatos: list[Candidato]
+
+
+class CandidatosFactura(BaseModel):
+    """Lo que devuelve `GET /facturas/{id}/candidatos`: un top-k por renglón."""
+
+    id: str
+    proveedor: Proveedor
+    renglones: list[CandidatosRenglon]
+
+
+class ProductoNuevo(BaseModel):
+    """Lo que el usuario escribe cuando ningún candidato sirve."""
+
+    nombre: str = Field(min_length=1, max_length=200,
+                        description="El nombre canónico. La forma normalizada "
+                                    "y los números los calcula el server.")
+
+
+class RenglonConfirmado(BaseModel):
+    """Una fila de la factura, decidida. Exactamente una de las tres acciones.
+
+    `item` es lo que el usuario CONFIRMÓ, que puede diferir de lo que el modelo
+    leyó: la pantalla existe para corregir. Es lo que se guarda en
+    `renglon_factura`, y de ahí sale el `codigo` del alias.
+    """
+
+    fila: int = Field(ge=0, description="Índice en `doc.items` del GET.")
+    item: ItemFactura
+    producto_id: int | None = Field(None, description="Un producto del catálogo.")
+    nuevo: ProductoNuevo | None = Field(None, description="O uno nuevo.")
+    descartar: bool = Field(False, description="O ninguno: la fila existió en "
+                                               "la factura (un flete) pero no "
+                                               "es mercadería. No suma stock.")
+
+
+class ConfirmacionFactura(BaseModel):
+    """El body de `POST /facturas/{id}/confirmar`. Todas las filas, o 400."""
+
+    renglones: list[RenglonConfirmado]
+
+
+class ResumenConfirmacion(BaseModel):
+    id: str
+    estado: Literal["confirmada"] = "confirmada"
+    renglones: int
+    nuevos: int
+    descartados: int
+    via_alias: int = Field(description="Cuántos renglones resolvió el alias "
+                                       "exacto, sin llegar al texto.")
+    en_top_k: int = Field(description="Cuántos eligieron algo que estaba entre "
+                                      "los candidatos propuestos.")
 
 
 def _verificar(modelo: type[BaseModel], canonico: list[str], que: str) -> None:

@@ -28,11 +28,11 @@ from __future__ import annotations
 
 from nucleo.texto import clave
 
-from .db import conexion
+from .db import conexion, transaccion
 from .normalizar import normalizar, numeros
 
 __all__ = ["ProveedorDuplicado", "listar", "crear", "por_id",
-           "crear_producto", "vincular"]
+           "crear_producto", "producto_por_id", "vincular", "reasignar"]
 
 
 class ProveedorDuplicado(Exception):
@@ -113,24 +113,27 @@ def por_id(proveedor_id: int) -> dict | None:
 # producto
 # ---------------------------------------------------------------------------
 
-def crear_producto(nombre: str) -> dict:
+def crear_producto(nombre: str, cx=None) -> dict:
     """Un producto nuevo a partir de su nombre. Devuelve la fila.
 
     Es la única puerta de entrada a `producto`, y ésa es la razón de que exista:
     `nombre_norm` y `numeros` salen de `normalizar.py` acá y en ningún otro
     lado, así que la regla "una sola función para los dos lados" —lo guardado y
     la consulta pasan por lo mismo— se cumple por construcción. El seed del
-    catálogo (`scripts/catalogo.py`) y, después, `confirmar()` entran por acá.
+    catálogo (`scripts/catalogo.py`) y `confirmar()` entran por acá.
 
     No deduplica, a propósito. Dos llamadas con el mismo nombre dan dos
     productos: decidir si un renglón es un producto que ya existe es trabajo de
     `buscar()` y del usuario en la pantalla, no de un INSERT.
+
+    `cx`: la conexión de quien llama, para entrar en su transacción. Ver
+    `db.transaccion`. Sin `cx`, abre y commitea la suya.
     """
     nombre = nombre.strip()
     if not normalizar(nombre):
         raise ValueError("el nombre tiene que tener al menos una letra o dígito")
 
-    with conexion() as cx:
+    with transaccion(cx) as cx:
         return cx.execute(
             "INSERT INTO producto (nombre, nombre_norm, numeros) "
             "VALUES (%s, %s, %s) "
@@ -139,8 +142,18 @@ def crear_producto(nombre: str) -> dict:
         ).fetchone()
 
 
+def producto_por_id(producto_id: int, cx=None) -> dict | None:
+    """El producto, o `None` si no existe. Mismo criterio que `por_id`."""
+    with transaccion(cx) as cx:
+        return cx.execute(
+            "SELECT id, nombre, nombre_norm, numeros, stock, creado, actualizado "
+            "FROM producto WHERE id = %s",
+            (producto_id,),
+        ).fetchone()
+
+
 def vincular(proveedor_id: int, codigo: str, producto_id: int,
-             *, campo: str, origen: str) -> None:
+             *, campo: str, origen: str, cx=None) -> None:
     """Escribe el alias `(proveedor, codigo) → producto`. Es la fila que aprende.
 
     `campo` dice de qué columna del renglón salió el código ('codigo' o
@@ -150,12 +163,33 @@ def vincular(proveedor_id: int, codigo: str, producto_id: int,
     Si la clave ya existe, deja pasar el `UniqueViolation` de psycopg en vez de
     pisarla: que un código apunte a dos productos es exactamente la
     inconsistencia que la PK está para impedir, y quien llama tiene que
-    enterarse. Reasignar un código —el usuario corrige una confirmación
-    anterior— va a ser un UPDATE explícito cuando exista esa pantalla.
+    enterarse. Reasignar un código es `reasignar()`, un UPDATE explícito.
     """
-    with conexion() as cx:
+    with transaccion(cx) as cx:
         cx.execute(
             "INSERT INTO alias (proveedor_id, codigo, producto_id, campo, origen) "
             "VALUES (%s, %s, %s, %s, %s)",
             (proveedor_id, codigo, producto_id, campo, origen),
+        )
+
+
+def reasignar(proveedor_id: int, codigo: str, producto_id: int,
+              *, campo: str, origen: str, cx=None) -> None:
+    """Un alias que ya existía pasa a apuntar a otro producto.
+
+    Es lo que pasa cuando el paso 1 de `buscar()` resolvió por alias y el
+    usuario eligió otra cosa igual: el alias estaba mal, o el proveedor reusó
+    el código. El usuario que confirma mirando la pantalla tiene la última
+    palabra, y el alias lo sigue. `creado` se pisa porque es la fecha de esta
+    decisión, no de la anterior.
+
+    Es un UPDATE aparte y no un `ON CONFLICT DO UPDATE` en `vincular` para que
+    pisar un alias sea siempre una decisión de quien llama, nunca un efecto
+    secundario de un INSERT que chocó.
+    """
+    with transaccion(cx) as cx:
+        cx.execute(
+            "UPDATE alias SET producto_id = %s, campo = %s, origen = %s, "
+            "creado = now() WHERE proveedor_id = %s AND codigo = %s",
+            (producto_id, campo, origen, proveedor_id, codigo),
         )

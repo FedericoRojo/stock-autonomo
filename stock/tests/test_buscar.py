@@ -47,13 +47,13 @@ a 0.968 de recall@1 (dos productos que sólo se distinguen por la medida);
 
 from __future__ import annotations
 
-import re
 from decimal import Decimal
 
 import pytest
 
 from app.buscar import buscar, combinar, jaccard
 from app.db import SinBaseDeDatos, conexion
+from scripts.perturbaciones import PERTURBACIONES
 
 
 def _d(*xs):
@@ -164,44 +164,8 @@ def test_las_senales_son_json(catalogo):
 
 
 # --- positivos sintéticos ---------------------------------------------------
-
-def _truncar_70(s):
-    return s[:max(1, int(len(s) * 0.7))]
-
-def _sin_ultimo_token(s):
-    return s.rsplit(" ", 1)[0]
-
-def _compacto(s):
-    return re.sub(r"\s+(?=\d)|(?<=\d)\s+", "", s).replace(".", "")
-
-def _minusculas(s):
-    return re.sub(r"[().,/-]", " ", s.lower())
-
-def _typo(s):
-    i = len(s) // 2
-    while i < len(s) and not s[i].isalpha():
-        i += 1
-    if i >= len(s):
-        return s
-    return s[:i] + ("z" if s[i].lower() != "z" else "x") + s[i + 1:]
-
-def _plural(s):
-    m = re.match(r"([A-Za-z]+)(.*)", s)
-    if not m or m.group(1).lower().endswith("s"):
-        return s
-    return m.group(1) + "S" + m.group(2)
-
-
-PERTURBACIONES = {
-    "identidad": lambda s: s,
-    "truncar_70": _truncar_70,
-    "sin_ultimo_token": _sin_ultimo_token,
-    "compacto": _compacto,
-    "minusculas": _minusculas,
-    "typo": _typo,
-    "plural": _plural,
-    "combinada": lambda s: _minusculas(_compacto(_truncar_70(s))),
-}
+# Las perturbaciones viven en `scripts/perturbaciones.py` porque el banco usa
+# las mismas: el recall de acá y el de allá tienen que ser comparables.
 
 # (recall@5, recall@1). Guardas de regresión: ver el encabezado.
 UMBRAL = {
