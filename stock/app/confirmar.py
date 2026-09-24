@@ -42,6 +42,26 @@ sobreestima al sistema.
 Sobre el alias: si el paso 1 de `buscar()` resolvió por alias y el usuario
 eligió otro producto, el alias estaba mal (o el proveedor reusó el código) y
 se reasigna. Quien confirma mirando la pantalla tiene la última palabra.
+
+Un código, un producto
+----------------------
+Una factura puede traer el mismo artículo en dos renglones —el emisor lo cargó
+en dos tandas, o dos veces por error— y los dos renglones se guardan tal cual,
+porque `renglon_factura` es lo que decía el papel. Lo que NO puede pasar es que
+esos dos renglones terminen en dos productos: el alias es
+`(proveedor, codigo) → un producto`, así que el segundo `reasignar()` pisaría al
+primero y el stock quedaría partido entre dos entidades con el mismo nombre.
+
+Por eso hay dos reglas acá, las dos sobre el código **confirmado**, que es el
+que se escribe en el alias:
+
+- `_validar` rechaza que las filas de un mismo código vayan a destinos
+  distintos. Es un error del cliente, no algo para resolver adivinando.
+- `confirmar` crea el producto una sola vez por código: la segunda fila del
+  grupo reusa el `producto_id` que creó la primera, en la misma transacción.
+
+El stock no necesita nada especial: cada fila suma su propia cantidad sobre el
+mismo producto, así que dos renglones de 1 dan 2 solos.
 """
 
 from __future__ import annotations
@@ -55,6 +75,7 @@ from nucleo.esquema import CAMPOS_ITEM
 from . import catalogo
 from .buscar import PESOS, buscar
 from .db import transaccion
+from .normalizar import normalizar
 
 __all__ = ["ConfirmacionInvalida", "YaConfirmada", "confirmar",
            "esta_confirmada"]
@@ -75,6 +96,21 @@ def esta_confirmada(id_subida: str, cx=None) -> bool:
             "SELECT 1 FROM renglon_factura WHERE id_subida = %s LIMIT 1",
             (id_subida,),
         ).fetchone() is not None
+
+
+def _destino(r: dict) -> tuple:
+    """A dónde va este renglón, como algo comparable entre filas.
+
+    Dos filas del mismo código tienen que coincidir en esto. `nuevo` se compara
+    por el nombre ya normalizado —el mismo criterio con el que `crear_producto`
+    va a guardar `nombre_norm`— para que "SACAPUNTA DELI OSO" y
+    "sacapunta  deli oso" cuenten como la misma decisión y no como un conflicto.
+    """
+    if r.get("descartar"):
+        return ("descartar",)
+    if r.get("nuevo"):
+        return ("nuevo", normalizar(r["nuevo"].get("nombre") or ""))
+    return ("producto", r.get("producto_id"))
 
 
 def _validar(leidos: list[dict], renglones: list[dict]) -> None:
@@ -99,6 +135,27 @@ def _validar(leidos: list[dict], renglones: list[dict]) -> None:
                 f"producto_id / nuevo / descartar")
         if not isinstance(r.get("item"), dict):
             raise ConfirmacionInvalida(f"fila {r['fila']}: falta `item`")
+
+    # Las filas que comparten código son el mismo artículo, y el alias que las
+    # va a resolver la próxima vez es uno solo. Que vayan a destinos distintos
+    # no es algo para arreglar adivinando cuál gana: es que la pantalla las
+    # mostró como dos decisiones cuando son una.
+    #
+    # Las filas sin código no se agrupan. No hay con qué afirmar que dos
+    # descripciones parecidas son el mismo artículo, y eso lo decide el usuario
+    # mandando las dos al mismo `producto_id`.
+    por_codigo: dict[str, list[dict]] = {}
+    for r in renglones:
+        codigo = r["item"].get("codigo")
+        if codigo:
+            por_codigo.setdefault(codigo, []).append(r)
+    for codigo, grupo in por_codigo.items():
+        if len({_destino(r) for r in grupo}) > 1:
+            filas = sorted(r["fila"] for r in grupo)
+            raise ConfirmacionInvalida(
+                f"las filas {filas} comparten el código '{codigo}' y fueron a "
+                f"destinos distintos: son el mismo artículo, y el alias "
+                f"(proveedor, código) sólo puede apuntar a un producto")
 
 
 def _asegurar_alias(cx, proveedor_id: int, codigo: str | None,
@@ -148,6 +205,11 @@ def confirmar(id_subida: str, proveedor_id: int, leidos: list[dict],
     histórico sin producto (un flete, una línea que no es mercadería): existió
     en la factura, no entra al stock.
 
+    En el resumen, `nuevos` cuenta **productos creados**, no renglones marcados
+    como nuevos: dos filas del mismo código que se confirman como nuevo son un
+    solo producto y suman uno, no dos. Los renglones escritos siguen siendo
+    tantos como filas tiene la factura.
+
     Lanza `YaConfirmada` si la subida ya tiene renglones y
     `ConfirmacionInvalida` si el cuerpo no cierra. En los dos casos no se
     escribió nada. `cx` es para entrar en una transacción ajena (los tests, que
@@ -155,6 +217,12 @@ def confirmar(id_subida: str, proveedor_id: int, leidos: list[dict],
     """
     _validar(leidos, renglones)
     n = Counter()
+    # `codigo → producto_id` de los que esta confirmación creó. Vive en la
+    # llamada y no en la base a propósito: que dos FACTURAS distintas traigan el
+    # mismo código es lo que resuelve el alias, con el catálogo entero delante.
+    # Acá la pregunta es más chica: dentro de esta factura, este código ya tiene
+    # producto.
+    nuevos_por_codigo: dict[str, int] = {}
 
     with transaccion(cx) as cx_:
         if esta_confirmada(id_subida, cx_):
@@ -175,9 +243,17 @@ def confirmar(id_subida: str, proveedor_id: int, leidos: list[dict],
                 producto_id = None
                 n["descartados"] += 1
             elif r.get("nuevo"):
-                producto_id = catalogo.crear_producto(r["nuevo"]["nombre"],
-                                                      cx=cx_)["id"]
-                n["nuevos"] += 1
+                # Si otra fila de esta misma factura ya creó el producto para
+                # este código, ésta lo reusa. `_validar` ya garantizó que las
+                # dos pedían el mismo nombre, así que no hay nada que elegir.
+                codigo_confirmado = item.get("codigo")
+                producto_id = nuevos_por_codigo.get(codigo_confirmado or "")
+                if producto_id is None:
+                    producto_id = catalogo.crear_producto(r["nuevo"]["nombre"],
+                                                          cx=cx_)["id"]
+                    n["nuevos"] += 1
+                    if codigo_confirmado:
+                        nuevos_por_codigo[codigo_confirmado] = producto_id
             else:
                 producto_id = r["producto_id"]
                 if catalogo.producto_por_id(producto_id, cx=cx_) is None:

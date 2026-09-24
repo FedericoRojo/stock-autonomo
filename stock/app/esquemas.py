@@ -216,7 +216,7 @@ class Candidato(BaseModel):
     score: float | None = None
     rank: int
     via: list[str] = Field(description="Por qué puertas entró: alias, trgm, "
-                                       "fts, num.")
+                                       "fts.")
 
 
 class CandidatosRenglon(BaseModel):
@@ -272,7 +272,9 @@ class ResumenConfirmacion(BaseModel):
     id: str
     estado: Literal["confirmada"] = "confirmada"
     renglones: int
-    nuevos: int
+    nuevos: int = Field(description="Productos creados, no renglones marcados "
+                                    "como nuevos: dos filas del mismo código "
+                                    "confirmadas como nuevo son UN producto.")
     descartados: int
     via_alias: int = Field(description="Cuántos renglones resolvió el alias "
                                        "exacto, sin llegar al texto.")

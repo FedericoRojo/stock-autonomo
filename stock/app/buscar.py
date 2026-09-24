@@ -3,11 +3,12 @@
 La cascada
 ----------
     1. alias exacto   (proveedor_id, codigo) está en `alias` → un candidato, fin.
-    2. candidatos     lo que entra por CUALQUIERA de tres puertas: trigramas
-                      sobre `nombre_norm`, full-text en español, o compartir
-                      algún número. Es recall: el correcto y los parecidos
-                      entran todos.
-    3. puntaje        combinación lineal de las señales, con pesos fijos.
+    2. candidatos     lo que entra por CUALQUIERA de dos puertas de texto:
+                      trigramas sobre `nombre_norm` (similitud >= UMBRAL_TRGM)
+                      o full-text en español. Es recall: el correcto y los
+                      parecidos entran todos.
+    3. puntaje        combinación lineal de las señales, con pesos fijos. Los
+                      números entran acá, no en el paso 2.
     4. top-k          con las señales de cada candidato, no sólo el orden.
 
 El paso 1 es el que aprende: cada confirmación escribe un alias y la próxima
@@ -15,10 +16,19 @@ vez ese renglón no llega al texto. El resto sólo corre la primera vez que un
 proveedor factura un artículo, y lo lee un humano que elige de una lista: no
 tiene que acertar, tiene que tener al correcto entre los k.
 
-Las tres puertas del paso 2 se unen, nunca se intersecan. Un nombre sin
-números, o que perdió el último por el truncado, entra por las otras dos; un
-nombre con un typo que rompe el full-text entra por trigramas. Que a un
-candidato le falte una señal nunca lo excluye, sólo no lo empuja.
+Las dos puertas del paso 2 se unen, nunca se intersecan: un nombre con un
+typo que rompe el full-text entra por trigramas, y uno con las palabras en
+otro orden o en plural entra por full-text aunque sus trigramas no lleguen.
+
+Los números NO son puerta, a propósito. Hasta el 2026-09-23 lo eran
+(`numeros && consulta`), y sobre los positivos sintéticos nunca fueron los
+que dejaron entrar al producto correcto: siempre había entrado también por
+texto. Lo que sí hacían era llenar el top-k con productos que sólo
+compartían un número común (`1 MM`, `X 5`, `160`) — en la factura real
+medida, la mitad de los renglones mostraba alguno. Compartir un número no
+dice qué producto es; que los números difieran entre dos textos parecidos
+sí dice cuál de los dos no es. Por eso sólo puntúan entre candidatos que el
+texto ya propuso.
 
 Las señales
 -----------
@@ -28,6 +38,8 @@ Las señales
                  entre los candidatos de ESTA consulta, así queda en [0, 1].
                  Es relativa: ordena dentro de una búsqueda, no compara entre
                  búsquedas. Un umbral absoluto sobre ella no tendría sentido.
+                 Lo que está por debajo de PISO_FTS cuenta como 0 antes de
+                 normalizar (ver la constante).
     jaccard_num  Jaccard de multiconjuntos entre los números de los dos lados.
                  `None` —y peso cero— cuando alguno de los dos no tiene
                  números: se abstiene, no castiga.
@@ -54,12 +66,34 @@ from decimal import Decimal
 from .db import transaccion
 from .normalizar import normalizar, numeros
 
-__all__ = ["PESOS", "buscar", "combinar", "jaccard"]
+__all__ = ["PESOS", "PISO_FTS", "UMBRAL_TRGM", "buscar", "combinar",
+           "filas_crudas", "jaccard"]
 
 PESOS = {"trgm": 1.0, "fts": 0.5, "jaccard_num": 0.5}
 
-# Las tres puertas en un solo WHERE con OR: Postgres las resuelve con un
-# BitmapOr sobre los tres índices GIN. Las columnas `via_*` dicen por cuál
+# La similitud mínima para entrar por la puerta de trigramas. El default de
+# pg_trgm es 0.3; con 0.4, sobre los positivos sintéticos se pierde 1 caso
+# de 866 del top-5 y los negativos (el producto no está en el catálogo)
+# pasan de 1.7 a 1.3 candidatos mostrados en promedio.
+UMBRAL_TRGM = 0.4
+
+# Con dos o más términos, `ts_rank` puntúa pares de términos encontrados; si
+# el producto tiene uno solo o ninguno, no hay pares y Postgres devuelve un
+# piso fijo de 1e-20 en vez de 0. Sin este corte, cuando TODOS los candidatos
+# quedan en el piso, dividir por el máximo da 1e-20 / 1e-20 = 1.0 y el log
+# registra fts=1.0 para una señal que no aportó nada. Un par real, aun con
+# los dos términos en las puntas de un nombre de 47 caracteres, vale más de
+# 0.01, así que 1e-10 queda lejos de los dos lados.
+PISO_FTS = 1e-10
+
+# `%` compara contra `pg_trgm.similarity_threshold`, que es una variable de
+# sesión y no un argumento: se fija con `set_config(..., true)`, local a la
+# transacción, justo antes de la consulta. Escribirlo como
+# `similarity(...) >= x` daría lo mismo pero sin usar el índice GIN.
+_UMBRAL = "SELECT set_config('pg_trgm.similarity_threshold', %s, true)"
+
+# Las dos puertas en un solo WHERE con OR: Postgres las resuelve con un
+# BitmapOr sobre los dos índices GIN. Las columnas `via_*` dicen por cuál
 # entró cada fila, para el log y para la ablación. `%%` es el `%` de pg_trgm
 # escapado: psycopg lo exige cuando la consulta lleva parámetros.
 _CANDIDATOS = """
@@ -67,12 +101,10 @@ _CANDIDATOS = """
            similarity(p.nombre_norm, %(norm)s)                  AS trgm,
            ts_rank(p.fts, plainto_tsquery('spanish', %(norm)s)) AS fts,
            p.nombre_norm %% %(norm)s                            AS via_trgm,
-           p.fts @@ plainto_tsquery('spanish', %(norm)s)        AS via_fts,
-           p.numeros && %(nums)s::numeric[]                     AS via_num
+           p.fts @@ plainto_tsquery('spanish', %(norm)s)        AS via_fts
       FROM producto p
      WHERE p.nombre_norm %% %(norm)s
         OR p.fts @@ plainto_tsquery('spanish', %(norm)s)
-        OR p.numeros && %(nums)s::numeric[]
 """
 
 _POR_ALIAS = """
@@ -100,7 +132,7 @@ def combinar(filas: list[dict], nums_consulta: list[Decimal],
     """De las filas crudas de SQL a candidatos puntuados, ordenados y con rank.
 
     Cada fila trae `producto_id`, `nombre`, `numeros`, `trgm`, `fts` y,
-    opcionalmente, `via_trgm`/`via_fts`/`via_num`. Devuelve dicts con la forma
+    opcionalmente, `via_trgm`/`via_fts`. Devuelve dicts con la forma
     que guarda `busqueda.candidatos`: `{producto_id, nombre, trgm, fts,
     jaccard_num, score, rank, via}`, con floats y no Decimals para que vayan a
     jsonb sin conversión.
@@ -108,12 +140,14 @@ def combinar(filas: list[dict], nums_consulta: list[Decimal],
     Desempate por `producto_id` para que el orden sea reproducible: dos
     corridas del banco con la misma base tienen que dar la misma lista.
     """
-    max_fts = max((float(f["fts"]) for f in filas), default=0.0)
+    fts = [float(f["fts"]) if float(f["fts"]) >= PISO_FTS else 0.0
+           for f in filas]
+    max_fts = max(fts, default=0.0)
     candidatos = []
-    for f in filas:
+    for f, fts_f in zip(filas, fts):
         senales = {
             "trgm": round(float(f["trgm"]), 4),
-            "fts": round(float(f["fts"]) / max_fts, 4) if max_fts else 0.0,
+            "fts": round(fts_f / max_fts, 4) if max_fts else 0.0,
             "jaccard_num": jaccard(nums_consulta, f["numeros"]),
         }
         if senales["jaccard_num"] is not None:
@@ -124,7 +158,7 @@ def combinar(filas: list[dict], nums_consulta: list[Decimal],
             "nombre": f["nombre"],
             **senales,
             "score": round(score, 4),
-            "via": [k for k in ("trgm", "fts", "num") if f.get(f"via_{k}")],
+            "via": [k for k in ("trgm", "fts") if f.get(f"via_{k}")],
         })
     candidatos.sort(key=lambda c: (-c["score"], c["producto_id"]))
     for i, c in enumerate(candidatos, 1):
@@ -134,12 +168,16 @@ def combinar(filas: list[dict], nums_consulta: list[Decimal],
 
 def buscar(consulta: str, proveedor_id: int | None = None,
            codigo: str | None = None, k: int = 5,
-           pesos: dict[str, float] = PESOS, cx=None) -> dict:
+           pesos: dict[str, float] = PESOS,
+           umbral_trgm: float = UMBRAL_TRGM, cx=None) -> dict:
     """La cascada entera. Devuelve `{"via_alias": bool, "candidatos": [...]}`.
 
     Con `proveedor_id` y `codigo` intenta primero el alias exacto; si está,
     ése es el único candidato y el texto no se mira. Si no está —o no vinieron—
-    se buscan candidatos por texto y números y se puntúan.
+    se buscan candidatos por texto y se puntúan con texto y números.
+
+    Puede devolver menos de `k`, o ninguno: si el texto no propone nada, no
+    se rellena.
 
     Los candidatos vienen con sus señales y no sólo en orden: es lo que la
     tabla `busqueda` guarda para poder medir después qué señal disparó cada
@@ -164,6 +202,18 @@ def buscar(consulta: str, proveedor_id: int | None = None,
     if not norm:
         return {"via_alias": False, "candidatos": []}
 
-    with transaccion(cx) as cx_:
-        filas = cx_.execute(_CANDIDATOS, {"norm": norm, "nums": nums}).fetchall()
+    filas = filas_crudas(norm, umbral_trgm, cx)
     return {"via_alias": False, "candidatos": combinar(filas, nums, pesos)[:k]}
+
+
+def filas_crudas(norm: str, umbral_trgm: float = UMBRAL_TRGM,
+                 cx=None) -> list[dict]:
+    """El paso 2 solo: las filas de SQL con sus señales crudas, sin puntuar.
+
+    `norm` ya tiene que venir de `normalizar()`. Existe aparte de `buscar()`
+    para `scripts/evaluar.py`, que trae las filas una vez y prueba sobre ellas
+    varias variantes de pesos y umbral en Python.
+    """
+    with transaccion(cx) as cx_:
+        cx_.execute(_UMBRAL, (str(umbral_trgm),))
+        return cx_.execute(_CANDIDATOS, {"norm": norm}).fetchall()

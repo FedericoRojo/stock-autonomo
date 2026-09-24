@@ -14,4 +14,6 @@ Postgres; el catálogo de productos y la confirmación son lo que sigue.
     subidas.py     los bytes que llegan → archivos en disco con nombre único
     esquemas.py    el contrato HTTP
     main.py        la app y los endpoints
+    enriquecer.py  tipo, marca, color y unidad por renglón (Gemini). Aparte:
+                   nada de lo de arriba lo importa
 """

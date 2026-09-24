@@ -3,10 +3,12 @@
 El backend. Recibe las fotos de una factura y devuelve lo que extrajo de ellas el
 pipeline B de `../tesis-facturas`.
 
-Ya hay base de datos, con el esquema del catálogo creado. Lo que todavía no está
-es el camino de escritura: `producto`, `alias` y `renglon_factura` existen y están
-vacías, y se llenan cuando exista la confirmación del usuario. Ver
+El circuito está cerrado: subir → proponer a qué producto corresponde cada
+renglón → confirmar → escribir. La confirmación llena `renglon_factura`,
+`producto`, `alias` y el log `busqueda` en una sola transacción, y es lo que
+hace que la próxima factura del mismo proveedor se resuelva sola. Ver
 [El esquema](#el-esquema).
+
 
 ## Los endpoints
 
@@ -241,6 +243,8 @@ data/subidas/<id>_hoja1.jpeg    las fotos como llegaron
 data/subidas/<id>_meta.json     el proveedor_id, los nombres originales, la fecha
 data/llm/<id>_hoja1_<modelo>.json   la respuesta cruda del modelo, por hoja
 data/facturas/<id>.json         el `doc` fusionado: lo que sirve el GET
+data/enriquecido/<id>.json      tipo/marca/color/unidad por renglón (aparte, ver abajo)
+data/enriquecido/crudo/         la respuesta cruda de cada lote del enriquecimiento
 ```
 
 Los tres directorios son tres cosas distintas: `subidas/` es lo que mandó el
@@ -270,6 +274,27 @@ distintos y dos llamadas pagas. Por eso existe `GET /facturas/{id}`: para volver
 mirar una factura no hace falta volver a subirla. Deduplicar por hash del
 contenido es un cambio de una línea el día que moleste.
 
+## Enriquecimiento (aparte del flujo)
+
+`app/enriquecer.py` saca **tipo, marca, color y unidad** de cada renglón de una
+factura ya procesada, con Gemma 4 31B por la Gemini API. Es lo que después va a
+llenar `producto.marca` y `categoria`, pero **hoy no lo importa nada del
+servidor**: no escribe en la base ni en `data/facturas/`, y sin su SDK o sin
+key stock arranca igual.
+
+```bash
+pip install -r requirements-enriquecer.txt     # google-genai
+# GEMINI_API_KEY=... en el .env
+python -m scripts.enriquecer <id>              # → data/enriquecido/<id>.json
+python -m scripts.enriquecer --todas --lote 5
+```
+
+Los renglones van en lotes, cada uno con un `id`. Lo que vuelve desalineado
+o falta se pide de a uno, y los repetidos dentro de una factura se piden una
+sola vez. La medición —aciertos contra `scripts/atributos_verdad.json` por
+tamaño de lote— es `python -m scripts.atributos --proveedor gemini --lote 1
+--lote 5 --lote 10`.
+
 ## Bordes conocidos
 
 - **Tarda.** Una hoja son ~75s, dos hojas ~5min, porque las llamadas son
@@ -283,9 +308,15 @@ contenido es un cambio de una línea el día que moleste.
   tabla. Fuera del `doc` a propósito: el contrato canónico es lo que hace
   comparables a los dos pipelines, y agregarle un campo obligaría a `ocr/` a
   producirlo.
-- **El catálogo está vacío y nada lo escribe.** `producto`, `alias` y
-  `renglon_factura` existen con sus índices, pero el camino de escritura es la
-  confirmación del usuario, que todavía no está.
+- **La app no borra nada, y así queda.** No hay endpoint que deshaga una
+  confirmación ni que borre una factura procesada: confirmada es 409 para
+  siempre. Lo que existe es borrar TODO, con `python -m scripts.db reset`, que
+  es la herramienta para empezar de cero entre mediciones. Deshacer una sola
+  factura sería otra cosa —revertir el stock, restaurar el alias que
+  `reasignar()` pisó, decidir si el log de `busqueda` se va o se queda— y no
+  hace falta mientras el reset esté a mano. Los archivos de `data/` sobreviven
+  al reset, así que después la misma factura se vuelve a confirmar sin pagar
+  otra llamada al modelo.
 - **Importar `app/db.py` arrastra el pipeline.** `db.py` toma `DATABASE_URL` de
   `config.py`, y `config.py` termina importando `llm`. Consecuencia:
   `python -m scripts.db` crea de paso `data/subidas/` y `data/facturas/`, vuelca
@@ -300,8 +331,8 @@ producto          el catálogo: lo que el cliente busca y lo que tiene stock.
 alias             (proveedor_id, codigo) -> producto_id. La PK ES el lookup.
 renglon_factura   el hecho histórico: una fila por línea confirmada.
 busqueda          el log de qué ofreció la búsqueda y qué eligió el usuario.
-                  La materia prima de la curva de aprendizaje. Definida ya;
-                  la escribe `confirmar()`, que todavía no existe.
+                  La materia prima de la curva de aprendizaje. La escribe
+                  `confirmar()`, y la lee `scripts.banco`.
 ```
 
 La decisión de fondo es separar **renglón** de **producto**. Los renglones son
@@ -319,14 +350,16 @@ del `_verificar()` de `esquemas.py`.
 
 Los índices están puestos para lo que viene: `gin_trgm_ops` sobre `nombre_norm`
 tolera los typos de lectura (`ADRESIVO`) y los espacios que el modelo mueve
-(`X250` vs `X 250`); el GIN sobre `numeros` es la otra señal. `numeros` guarda
+(`X250` vs `X 250`), y el GIN sobre `fts` resuelve el full-text. `numeros` guarda
 todos los números del nombre sin interpretar qué son —`{250}`, `{15, 22, 200}`,
 `{}`— y es lo que separa dos productos casi idénticos como texto:
 `adhesivo vinilico sta 250 grs` y `... 500 grs` dan **0.765 de similitud** y
-`{250}` contra `{500}` los distingue sin saber que `grs` es una unidad. Suma y
-nunca resta: entra al puntaje y como una puerta más de candidatos, no como
-filtro, porque un tercio de los nombres del ground truth están truncados y un
-filtro estricto excluiría a un nombre de su propio match.
+`{250}` contra `{500}` los distingue sin saber que `grs` es una unidad. Sólo
+entra al puntaje, entre los candidatos que ya propuso el texto. No es filtro,
+porque un tercio de los nombres del ground truth están truncados y un filtro
+estricto excluiría a un nombre de su propio match. Tampoco es puerta de
+candidatos: compartir un número común (`1 MM`, `X 5`) traía productos sin
+relación a llenar el top-k.
 
 ## Estructura
 
@@ -347,9 +380,10 @@ app/normalizar.py  cómo se deja un texto para compararlo: `normalizar()` llena
                    `nombre_norm`, `numeros()` llena `numeros`. Sin diccionario
                    del rubro ni regex por formato, a propósito: la consulta
                    pasa por las mismas dos funciones que lo guardado.
-app/buscar.py      la cascada: alias exacto → candidatos por trigramas, full-text
-                   y números (unión, nunca intersección) → puntaje con pesos
-                   fijos en Python → top-k con las señales de cada uno. El
+app/buscar.py      la cascada: alias exacto → candidatos por trigramas (>= 0.4)
+                   o full-text (unión, nunca intersección) → puntaje con pesos
+                   fijos en Python, números incluidos → top-k con las señales
+                   de cada uno, que puede ser menos de k. El
                    puntaje va en Python para que la ablación sea poner un peso
                    en cero.
 app/confirmar.py   el camino de escritura: renglón + producto nuevo + stock +
@@ -358,11 +392,19 @@ app/confirmar.py   el camino de escritura: renglón + producto nuevo + stock +
                    sea reproducible. Lo llama el endpoint y el banco.
 scripts/catalogo.py  siembra los 68 productos del ground truth. Aparte de reset.
 scripts/buscar.py  probar la búsqueda a mano y ver las señales.
+scripts/evaluar.py comparar variantes de pesos y umbral sobre el catálogo
+                   actual: positivos sintéticos (separando los ambiguos),
+                   negativos (qué ve un producto nuevo) y facturas reales.
+                   Sólo lectura, a diferencia de `scripts.banco`, que resetea.
 scripts/banco.py   la curva de aprendizaje: el corpus dos veces (nuevo →
                    recompra con código → recompra sin código y dañada), medida
                    desde la tabla `busqueda`.
 scripts/perturbaciones.py  cómo se daña una descripción. Las mismas para los
                    tests y para el banco.
+app/enriquecer.py  tipo/marca/color/unidad por renglón, en lotes, con Gemini.
+                   Nadie lo importa desde el servidor; el SDK se carga adentro.
+scripts/enriquecer.py  corre el enriquecimiento sobre facturas procesadas.
+scripts/atributos.py   lo mide contra atributos_verdad.json, por lote y modelo.
 app/subidas.py     bytes → archivos con nombre único. No sabe de FastAPI.
 app/esquemas.py    el contrato HTTP.
 app/main.py        la app y los endpoints.

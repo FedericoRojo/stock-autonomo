@@ -101,6 +101,16 @@ def test_combinar_se_abstiene_sin_numeros():
     assert por_id[2]["jaccard_num"] == 1.0 and por_id[2]["score"] == 1.3
 
 
+def test_combinar_piso_de_ts_rank_es_cero():
+    # Nadie tiene dos términos del full-text: ts_rank devuelve su piso de
+    # 1e-20 y normalizar por el máximo daría 1.0 a todos.
+    filas = [_fila(1, 0.6, 1e-20, []), _fila(2, 0.5, 1e-20, [])]
+    assert [x["fts"] for x in combinar(filas, [])] == [0.0, 0.0]
+    # Con uno real al lado, el piso tampoco suma.
+    filas = [_fila(1, 0.6, 1e-20, []), _fila(2, 0.5, 0.05, [])]
+    assert {x["producto_id"]: x["fts"] for x in combinar(filas, [])} == {1: 0.0, 2: 1.0}
+
+
 def test_combinar_desempata_por_id():
     filas = [_fila(7, 0.5, 0.0, []), _fila(3, 0.5, 0.0, [])]
     assert [x["producto_id"] for x in combinar(filas, [])] == [3, 7]
@@ -155,6 +165,12 @@ def test_los_numeros_desempatan(catalogo):
     c = buscar("ADHESIVO VINILICO STA X250 GRS")["candidatos"]
     assert c[0]["nombre"].endswith("250 GRS.") and c[0]["jaccard_num"] == 1.0
     assert c[1]["nombre"].endswith("500 GRS.") and c[1]["jaccard_num"] == 0.0
+
+
+def test_un_numero_solo_no_trae_candidatos(catalogo):
+    # 250 está en el catálogo (ADHESIVO ... X 250 GRS.), pero compartir un
+    # número sin nada de texto no es evidencia de nada: no se rellena.
+    assert buscar("qqqq 250")["candidatos"] == []
 
 
 def test_las_senales_son_json(catalogo):

@@ -6,7 +6,7 @@
 
 Imprime los candidatos con sus señales, que es lo que hay que mirar para
 entender por qué uno quedó arriba de otro. `via` dice por qué puertas entró:
-trigramas, full-text, números, o el alias exacto del paso 1.
+trigramas, full-text, o el alias exacto del paso 1.
 """
 
 from __future__ import annotations

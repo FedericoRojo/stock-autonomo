@@ -183,6 +183,87 @@ def test_elegir_otro_producto_reasigna_el_alias(cx, proveedor):
 
 
 # ---------------------------------------------------------------------------
+# un código, un producto: la factura que trae el mismo artículo dos veces
+# ---------------------------------------------------------------------------
+
+def test_dos_filas_del_mismo_codigo_son_un_solo_producto(cx, proveedor):
+    """El caso de `factura10`: el emisor cargó el mismo artículo en dos renglones.
+
+    Los dos renglones se guardan tal cual —es lo que decía el papel— pero son un
+    solo producto, con el stock sumado y un solo alias. Sin esto quedan dos
+    entidades con el mismo nombre, el stock partido entre las dos, y el alias
+    apuntando a una sola.
+    """
+    nombre = "SACAPUNTA DE PRUEBA DUP (573)"
+    leidos = [_item(nombre, codigo="DUP-1", cantidad=4),
+              _item("OTRA COSA DE PRUEBA", codigo="DUP-2", cantidad=1),
+              _item(nombre, codigo="DUP-1", cantidad=2)]
+    renglones = [{"fila": 0, "item": leidos[0], "nuevo": {"nombre": nombre}},
+                 {"fila": 1, "item": leidos[1], "descartar": True},
+                 {"fila": 2, "item": leidos[2], "nuevo": {"nombre": nombre}}]
+
+    r = confirmar("t-dup", proveedor, leidos, renglones, cx=cx)
+
+    # Tres renglones escritos, UN producto creado: `nuevos` cuenta productos.
+    assert r["renglones"] == 3 and r["nuevos"] == 1
+
+    productos = cx.execute("SELECT id, stock FROM producto WHERE nombre = %s",
+                           (nombre,)).fetchall()
+    assert len(productos) == 1
+    assert productos[0]["stock"] == 6           # 4 + 2: cada fila suma la suya
+
+    # Las dos filas quedan como estaban en la factura, con sus cantidades
+    # originales, apuntando al mismo producto.
+    filas = cx.execute("SELECT fila, cantidad, producto_id FROM renglon_factura "
+                       "WHERE id_subida = 't-dup' ORDER BY fila").fetchall()
+    assert [f["fila"] for f in filas] == [0, 1, 2]
+    assert [f["cantidad"] for f in filas] == [4, 1, 2]
+    assert filas[0]["producto_id"] == filas[2]["producto_id"] == productos[0]["id"]
+    assert filas[1]["producto_id"] is None
+
+    # Un solo alias para el código repetido, sin reasignaciones de por medio.
+    alias = cx.execute("SELECT producto_id FROM alias WHERE proveedor_id = %s "
+                       "AND codigo = 'DUP-1'", (proveedor,)).fetchall()
+    assert len(alias) == 1 and alias[0]["producto_id"] == productos[0]["id"]
+
+
+def test_el_mismo_codigo_a_destinos_distintos_es_invalido(cx, proveedor):
+    """Dos filas del mismo código no pueden ir a dos lados: el alias es uno."""
+    a = _producto(cx, "ADHESIVO VINILICO STA X 250 GRS.")
+    otro = cx.execute("SELECT id FROM producto WHERE id <> %s ORDER BY id LIMIT 1",
+                      (a["id"],)).fetchone()["id"]
+    leidos = [_item("X", codigo="SPLIT-1"), _item("X", codigo="SPLIT-1")]
+
+    for segundo in ({"producto_id": otro},
+                    {"nuevo": {"nombre": "X DE PRUEBA"}},
+                    {"descartar": True}):
+        renglones = [{"fila": 0, "item": leidos[0], "producto_id": a["id"]},
+                     {"fila": 1, "item": leidos[1], **segundo}]
+        with pytest.raises(ConfirmacionInvalida, match=r"\[0, 1\].*SPLIT-1"):
+            confirmar("t-split", proveedor, leidos, renglones, cx=cx)
+        assert not _busquedas(cx, "t-split")
+
+
+def test_sin_codigo_no_se_agrupa(cx, proveedor):
+    """Dos renglones sin código son dos productos, aunque digan lo mismo.
+
+    No es un descuido: sin código no hay con qué afirmar que son el mismo
+    artículo. Juntarlos por descripción es una decisión del usuario, y la toma
+    mandando las dos filas al mismo `producto_id`.
+    """
+    nombre = "SIN CODIGO DE PRUEBA X 1"
+    leidos = [_item(nombre), _item(nombre)]
+    renglones = [{"fila": 0, "item": leidos[0], "nuevo": {"nombre": nombre}},
+                 {"fila": 1, "item": leidos[1], "nuevo": {"nombre": nombre}}]
+
+    r = confirmar("t-sin-codigo", proveedor, leidos, renglones, cx=cx)
+
+    assert r["nuevos"] == 2
+    assert len(cx.execute("SELECT id FROM producto WHERE nombre = %s",
+                          (nombre,)).fetchall()) == 2
+
+
+# ---------------------------------------------------------------------------
 # lo que no se puede
 # ---------------------------------------------------------------------------
 

@@ -81,11 +81,12 @@ CREATE TABLE producto (
   -- unidad. Vale igual para un conteo (`X 6 COLORES`) o un número de modelo
   -- (`EDDING 360`), justamente porque no distingue.
   --
-  -- Suma, nunca resta: en `buscar()` entra al score (Jaccard, que se abstiene
-  -- si algún lado está vacío) y como una puerta más de candidatos (`&&`), no
-  -- como filtro. 22 de los 68 nombres del ground truth están truncados a 47
-  -- caracteres y 19 cortan a mitad de token: un filtro estricto excluiría a un
-  -- nombre de su propio match por haber perdido el último número.
+  -- En `buscar()` sólo entra al score (Jaccard, que se abstiene si algún lado
+  -- está vacío), entre candidatos que el texto ya propuso. No es filtro: 22 de
+  -- los 68 nombres del ground truth están truncados a 47 caracteres y 19 cortan
+  -- a mitad de token, y un filtro estricto excluiría a un nombre de su propio
+  -- match por haber perdido el último número. Tampoco es puerta de candidatos:
+  -- compartir un número común (`1 MM`, `X 5`) traía productos sin relación.
   --
   -- Reemplaza a `presentacion_valor/unidad`, que se sacaron: extraer la
   -- presentación exigía una regex por formato y no generalizaba.
@@ -126,9 +127,8 @@ CREATE INDEX producto_busq_trgm ON producto USING gin (texto_busqueda gin_trgm_o
 CREATE INDEX producto_fts       ON producto USING gin (fts);
 CREATE INDEX producto_categoria ON producto (categoria);
 
--- `&&` (solapamiento de arrays) usa este índice: "qué productos comparten
--- algún número con la consulta" sin recorrer el catálogo.
-CREATE INDEX producto_numeros   ON producto USING gin (numeros);
+-- `numeros` no lleva índice: `buscar()` ya no busca por él, sólo lo lee de
+-- las filas que trajo el texto.
 
 -- La columna `embedding vector(N)` NO se crea todavía: N depende del modelo de
 -- embeddings, que se elige cuando se llegue a la búsqueda híbrida. La extensión
