@@ -1,18 +1,12 @@
-import { DarkTheme, DefaultTheme, ThemeProvider } from 'expo-router';
-import * as SplashScreen from 'expo-splash-screen';
-import { useColorScheme } from 'react-native';
+import { Stack } from "expo-router";
 
-import { AnimatedSplashOverlay } from '@/components/animated-icon';
-import AppTabs from '@/components/app-tabs';
-
-SplashScreen.preventAutoHideAsync();
-
-export default function TabLayout() {
-  const colorScheme = useColorScheme();
-  return (
-    <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-      <AnimatedSplashOverlay />
-      <AppTabs />
-    </ThemeProvider>
-  );
+/**
+ * _layout.tsx — el navegador raíz.
+ *
+ * En expo-router cada archivo de `src/app/` es una pantalla y cada `_layout.tsx`
+ * decide cómo se navega entre las de su carpeta. Un `Stack` apila pantallas: ir a
+ * una la pone arriba, y el botón "atrás" de Android saca la de arriba.
+ */
+export default function RootLayout() {
+  return <Stack screenOptions={{ title: "stock" }} />;
 }
