@@ -1,7 +1,10 @@
 import { router } from "expo-router";
-import { useEffect, useState } from "react";
+import { useHeaderHeight } from "expo-router/react-navigation";
+import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Keyboard,
+  KeyboardAvoidingView,
   ScrollView,
   StyleSheet,
   Text,
@@ -39,6 +42,21 @@ export default function NuevaFactura() {
   const [procesando, setProcesando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [idBuscado, setIdBuscado] = useState("");
+
+  const alturaBarra = useHeaderHeight();
+  const scroll = useRef<ScrollView>(null);
+  const campoId = useRef<TextInput>(null);
+
+  // El campo del atajo es lo último de la pantalla, así que cuando el teclado
+  // aparece por él, alcanza con bajar hasta el final. Se espera a
+  // `keyboardDidShow` y no al foco porque recién ahí el `KeyboardAvoidingView`
+  // achicó el área y hay lugar a dónde bajar.
+  useEffect(() => {
+    const sub = Keyboard.addListener("keyboardDidShow", () => {
+      if (campoId.current?.isFocused()) scroll.current?.scrollToEnd();
+    });
+    return () => sub.remove();
+  }, []);
 
   // El estado sólo cambia en los callbacks de la promesa, nunca en el cuerpo
   // del efecto: así lo pide el lint del React Compiler. `vigente` descarta la
@@ -99,77 +117,90 @@ export default function NuevaFactura() {
 
   const listo = proveedor !== null && hojas.length > 0;
 
+  // `behavior="padding"` también en Android: con edge-to-edge (obligatorio en
+  // este SDK) Android ya no achica la ventana cuando sale el teclado, así que
+  // alguien tiene que hacerle lugar. El offset es la barra de arriba: el
+  // `KeyboardAvoidingView` calcula con su posición relativa a su contenedor,
+  // no a la pantalla, y sin él se queda corto justo esa altura.
   return (
-    <ScrollView
-      contentContainerStyle={comunes.pantalla}
-      keyboardShouldPersistTaps="handled"
+    <KeyboardAvoidingView
+      behavior="padding"
+      keyboardVerticalOffset={alturaBarra}
+      style={styles.flex}
     >
-      {error && <Text style={comunes.error}>{error}</Text>}
+      <ScrollView
+        ref={scroll}
+        contentContainerStyle={comunes.pantalla}
+        keyboardShouldPersistTaps="handled"
+      >
+        {error && <Text style={comunes.error}>{error}</Text>}
 
-      <Text style={comunes.titulo}>1 · Proveedor</Text>
-      {cargando ? (
-        <ActivityIndicator size="large" />
-      ) : errorProveedores ? (
+        <Text style={comunes.titulo}>1 · Proveedor</Text>
+        {cargando ? (
+          <ActivityIndicator size="large" />
+        ) : errorProveedores ? (
+          <View style={styles.bloque}>
+            <Text style={comunes.error}>
+              No se pudieron traer los proveedores: {errorProveedores}
+            </Text>
+            <Text style={comunes.ayuda}>
+              Server: {servidorVisible()}. ¿Está levantado uvicorn con --host
+              0.0.0.0 y abierto el puerto en el firewall?
+            </Text>
+            <Boton titulo="Reintentar" secundario onPress={reintentar} />
+          </View>
+        ) : (
+          <SelectorProveedor
+            proveedores={proveedores ?? []}
+            elegido={proveedor?.id ?? null}
+            onElegir={setProveedor}
+          />
+        )}
+
+        <Text style={comunes.titulo}>2 · Hojas</Text>
+        <ListaHojas hojas={hojas} onCambiar={setHojas} />
+
         <View style={styles.bloque}>
-          <Text style={comunes.error}>
-            No se pudieron traer los proveedores: {errorProveedores}
-          </Text>
+          <Boton titulo="Procesar factura" deshabilitado={!listo} onPress={procesar} />
           <Text style={comunes.ayuda}>
-            Server: {servidorVisible()}. ¿Está levantado uvicorn con --host
-            0.0.0.0 y abierto el puerto en el firewall?
+            {listo
+              ? "Va a tardar varios minutos: una llamada al modelo por hoja."
+              : "Hace falta un proveedor y al menos una hoja."}
           </Text>
-          <Boton titulo="Reintentar" secundario onPress={reintentar} />
         </View>
-      ) : (
-        <SelectorProveedor
-          proveedores={proveedores ?? []}
-          elegido={proveedor?.id ?? null}
-          onElegir={setProveedor}
-        />
-      )}
 
-      <Text style={comunes.titulo}>2 · Hojas</Text>
-      <ListaHojas hojas={hojas} onCambiar={setHojas} />
+        {/* `__DEV__` es true mientras la app corre desde `npx expo start`: el
+            atajo no existiría en una versión instalada de verdad. */}
+        {__DEV__ && (
+          <View style={[styles.bloque, styles.atajo]}>
+            <Text style={comunes.titulo}>Atajo de desarrollo</Text>
+            <Text style={comunes.ayuda}>
+              Abrir una factura ya procesada por su id, sin llamar al modelo.
+              Sirve para iterar las pantallas siguientes sin gastar cuota.
+            </Text>
+            <TextInput
+              ref={campoId}
+              value={idBuscado}
+              onChangeText={setIdBuscado}
+              onSubmitEditing={abrirExistente}
+              placeholder="20260922-113232-05079b"
+              autoCapitalize="none"
+              autoCorrect={false}
+              returnKeyType="go"
+              style={styles.campo}
+            />
+            <Boton
+              titulo="Abrir"
+              secundario
+              deshabilitado={idBuscado.trim() === ""}
+              onPress={abrirExistente}
+            />
+          </View>
+        )}
 
-      <View style={styles.bloque}>
-        <Boton titulo="Procesar factura" deshabilitado={!listo} onPress={procesar} />
-        <Text style={comunes.ayuda}>
-          {listo
-            ? "Va a tardar varios minutos: una llamada al modelo por hoja."
-            : "Hace falta un proveedor y al menos una hoja."}
-        </Text>
-      </View>
-
-      {/* `__DEV__` es true mientras la app corre desde `npx expo start`: el
-          atajo no existiría en una versión instalada de verdad. */}
-      {__DEV__ && (
-        <View style={[styles.bloque, styles.atajo]}>
-          <Text style={comunes.titulo}>Atajo de desarrollo</Text>
-          <Text style={comunes.ayuda}>
-            Abrir una factura ya procesada por su id, sin llamar al modelo.
-            Sirve para iterar las pantallas siguientes sin gastar cuota.
-          </Text>
-          <TextInput
-            value={idBuscado}
-            onChangeText={setIdBuscado}
-            onSubmitEditing={abrirExistente}
-            placeholder="20260922-113232-05079b"
-            autoCapitalize="none"
-            autoCorrect={false}
-            returnKeyType="go"
-            style={styles.campo}
-          />
-          <Boton
-            titulo="Abrir"
-            secundario
-            deshabilitado={idBuscado.trim() === ""}
-            onPress={abrirExistente}
-          />
-        </View>
-      )}
-
-      {procesando && <Bloqueo hojas={hojas.length} />}
-    </ScrollView>
+        {procesando && <Bloqueo hojas={hojas.length} />}
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -183,6 +214,9 @@ function servidorVisible(): string {
 }
 
 const styles = StyleSheet.create({
+  flex: {
+    flex: 1,
+  },
   bloque: {
     gap: 8,
   },
