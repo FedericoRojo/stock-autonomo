@@ -11,6 +11,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { listarProveedores, subirFactura, urlServer, verFactura } from "@/api";
 import { Boton } from "@/componentes/Boton";
@@ -44,6 +45,10 @@ export default function NuevaFactura() {
   const [idBuscado, setIdBuscado] = useState("");
 
   const alturaBarra = useHeaderHeight();
+  // Con edge-to-edge el contenido llega hasta el borde físico, por debajo de
+  // la barra de navegación de Android: sin este margen, el final de la página
+  // queda escondido y el scroll no llega a mostrarlo.
+  const bordes = useSafeAreaInsets();
   const scroll = useRef<ScrollView>(null);
   const campoId = useRef<TextInput>(null);
 
@@ -130,7 +135,10 @@ export default function NuevaFactura() {
     >
       <ScrollView
         ref={scroll}
-        contentContainerStyle={comunes.pantalla}
+        contentContainerStyle={[
+          comunes.pantallaScroll,
+          { paddingBottom: 16 + bordes.bottom },
+        ]}
         keyboardShouldPersistTaps="handled"
       >
         {error && <Text style={comunes.error}>{error}</Text>}

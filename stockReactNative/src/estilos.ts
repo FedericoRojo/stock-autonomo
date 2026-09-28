@@ -23,6 +23,13 @@ export const comunes = StyleSheet.create({
     padding: 16,
     gap: 12,
   },
+  /** Igual que `pantalla`, pero para el `contentContainerStyle` de un ScrollView:
+   *  `flex: 1` lo clavaría al alto de la ventana y no habría nada que scrollear. */
+  pantallaScroll: {
+    flexGrow: 1,
+    padding: 16,
+    gap: 12,
+  },
   titulo: {
     fontSize: 20,
     fontWeight: "bold",

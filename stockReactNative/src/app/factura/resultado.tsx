@@ -1,5 +1,6 @@
 import { router } from "expo-router";
 import { ScrollView, StyleSheet, Text } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Boton } from "@/componentes/Boton";
 import { comunes } from "@/estilos";
@@ -14,17 +15,20 @@ import { useFactura } from "@/factura/contexto";
  */
 export default function Resultado() {
   const { resultado } = useFactura();
+  // El margen de la barra de navegación de Android (ver factura/index.tsx).
+  const bordes = useSafeAreaInsets();
+  const contenido = [comunes.pantallaScroll, { paddingBottom: 16 + bordes.bottom }];
 
   if (!resultado) {
     return (
-      <ScrollView contentContainerStyle={comunes.pantalla}>
+      <ScrollView contentContainerStyle={contenido}>
         <Text style={comunes.ayuda}>No hay ninguna factura abierta.</Text>
       </ScrollView>
     );
   }
 
   return (
-    <ScrollView contentContainerStyle={comunes.pantalla}>
+    <ScrollView contentContainerStyle={contenido}>
       <Text style={comunes.titulo}>{resultado.proveedor.nombre}</Text>
       <Text selectable style={styles.id}>
         {resultado.id}
