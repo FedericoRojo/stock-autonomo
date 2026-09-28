@@ -19,6 +19,7 @@ export const colores = {
   fondoOk: "#dafbe1",
   fondoAviso: "#fff8c5",
   bordeAviso: "#d4a72c",
+  textoAviso: "#9a6700",
   tarjeta: "#f6f8fa",
 };
 

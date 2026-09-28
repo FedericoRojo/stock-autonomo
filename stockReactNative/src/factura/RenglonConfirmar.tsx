@@ -1,0 +1,283 @@
+import { useState } from "react";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+
+import { colores, comunes } from "@/estilos";
+import type { Decision, Grupo } from "@/factura/agrupar";
+import { diferencias, textoAtributos } from "@/factura/atributos";
+import type { Candidato } from "@/tipos";
+
+/**
+ * RenglonConfirmar — una decisión.
+ *
+ * Es un grupo, no una fila: si la factura trae el mismo código dos veces, acá
+ * se ve una sola vez, con la cantidad sumada, y lo que se decida vale para las
+ * dos filas. Cuáles filas cubre se muestra, porque es información que el
+ * usuario quiere ver antes de sumar stock por una cantidad que no leyó.
+ *
+ * Con un producto elegido se muestran los atributos que ese producto ya tiene
+ * —son con los que se queda— y, si el renglón dice otra marca, color o
+ * contenido, un aviso: puede ser el producto equivocado.
+ *
+ * Etapa 5a: elegir un candidato o descartar. "Buscar otro" y "Producto nuevo"
+ * llegan en 5b y 5c.
+ */
+
+function num(v: number | null): string {
+  return v === null ? "—" : String(v);
+}
+
+/** Las señales que pusieron a este candidato donde está, compactas. */
+function senales(c: Candidato): string {
+  const partes: string[] = [];
+  if (c.score !== null) partes.push(`score ${c.score.toFixed(3)}`);
+  if (c.trgm !== null) partes.push(`trgm ${c.trgm.toFixed(2)}`);
+  if (c.fts !== null) partes.push(`fts ${c.fts.toFixed(2)}`);
+  if (c.jaccard_num !== null) partes.push(`num ${c.jaccard_num.toFixed(2)}`);
+  if (c.via.length) partes.push(c.via.join("+"));
+  return partes.join(" · ");
+}
+
+export function RenglonConfirmar({
+  grupo,
+  decision,
+  onDecidir,
+}: {
+  grupo: Grupo;
+  decision: Decision | undefined;
+  onDecidir: (d: Decision | undefined) => void;
+}) {
+  const [verOriginales, setVerOriginales] = useState(false);
+
+  const fusionado = grupo.filas.length > 1;
+  const elegido =
+    decision?.tipo === "producto" ? decision.producto_id : undefined;
+  const avisos =
+    decision?.tipo === "producto"
+      ? diferencias(grupo.atributos, decision.atributos)
+      : [];
+
+  function elegir(c: Candidato) {
+    onDecidir({
+      tipo: "producto",
+      producto_id: c.producto_id,
+      nombre: c.nombre,
+      atributos: c.atributos,
+    });
+  }
+
+  return (
+    <View style={[styles.tarjeta, decision && styles.decidida]}>
+      {/* Lo que se leyó */}
+      <View style={styles.cabeza}>
+        <Text style={styles.codigo}>{grupo.codigo ?? "sin código"}</Text>
+        <Text style={styles.descripcion}>{grupo.descripcion ?? "—"}</Text>
+      </View>
+      <Text style={comunes.ayuda}>
+        {grupo.atributos
+          ? textoAtributos(grupo.atributos) || "el modelo no encontró atributos"
+          : "sin atributos propuestos"}
+      </Text>
+      <Text>
+        cant <Text style={styles.negrita}>{num(grupo.cantidad)}</Text> · p. unit{" "}
+        {num(grupo.precio)} · imp {num(grupo.importe)}
+      </Text>
+
+      {fusionado && (
+        <View style={styles.fusion}>
+          <Pressable onPress={() => setVerOriginales(!verOriginales)}>
+            <Text style={styles.textoFusion}>
+              ⇄ {grupo.filas.length} renglones fusionados (filas{" "}
+              {grupo.filas.join(", ")}) {verOriginales ? "▾" : "▸"}
+            </Text>
+          </Pressable>
+          {verOriginales &&
+            grupo.items.map((it, i) => (
+              <Text key={grupo.filas[i]} style={comunes.ayuda}>
+                fila {grupo.filas[i]}: cant {num(it.cantidad)} · p. unit{" "}
+                {num(it.precio_unitario)} · imp {num(it.importe)}
+              </Text>
+            ))}
+        </View>
+      )}
+
+      {/* La decisión */}
+      {grupo.via_alias && (
+        <Text style={styles.alias}>
+          Resuelto por alias: este proveedor ya usó este código antes.
+        </Text>
+      )}
+
+      {grupo.candidatos.length === 0 ? (
+        <Text style={comunes.ayuda}>
+          Sin candidatos. Por ahora sólo se puede descartar: buscar en el
+          catálogo y crear el producto llegan en las próximas etapas.
+        </Text>
+      ) : (
+        <View accessibilityRole="radiogroup" style={styles.candidatos}>
+          {grupo.candidatos.map((c) => {
+            const esElegido = c.producto_id === elegido;
+            return (
+              <Pressable
+                key={c.producto_id}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: esElegido }}
+                onPress={() => (esElegido ? onDecidir(undefined) : elegir(c))}
+                style={[styles.candidato, esElegido && styles.candidatoElegido]}
+              >
+                <Text style={styles.marca}>{esElegido ? "●" : "○"}</Text>
+                <View style={styles.flex}>
+                  <Text>
+                    <Text style={styles.rank}>{c.rank}. </Text>
+                    {c.nombre}
+                  </Text>
+                  {c.atributos && (
+                    <Text style={comunes.ayuda}>{textoAtributos(c.atributos)}</Text>
+                  )}
+                  <Text style={styles.senales}>{senales(c)}</Text>
+                </View>
+              </Pressable>
+            );
+          })}
+        </View>
+      )}
+
+      <View style={styles.acciones}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ selected: decision?.tipo === "descartar" }}
+          onPress={() =>
+            decision?.tipo === "descartar"
+              ? onDecidir(undefined)
+              : onDecidir({ tipo: "descartar" })
+          }
+          style={[
+            styles.accion,
+            decision?.tipo === "descartar" && styles.accionActiva,
+          ]}
+        >
+          <Text
+            style={[
+              styles.textoAccion,
+              decision?.tipo === "descartar" && styles.textoAccionActiva,
+            ]}
+          >
+            Descartar
+          </Text>
+        </Pressable>
+      </View>
+
+      {decision?.tipo === "producto" && (
+        <Text style={comunes.ayuda}>
+          Se queda con los atributos del producto:{" "}
+          {textoAtributos(decision.atributos) || "no tiene"}
+        </Text>
+      )}
+      {decision?.tipo === "descartar" && (
+        <Text style={comunes.ayuda}>
+          Se guarda el renglón, pero no suma stock a ningún producto.
+        </Text>
+      )}
+      {avisos.map((a) => (
+        <Text key={a} style={styles.diferencia}>
+          ⚠ {a}
+        </Text>
+      ))}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  tarjeta: {
+    gap: 8,
+    padding: 12,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: colores.borde,
+    backgroundColor: colores.tarjeta,
+  },
+  decidida: {
+    borderColor: colores.ok,
+  },
+  cabeza: {
+    flexDirection: "row",
+    gap: 8,
+  },
+  codigo: {
+    fontFamily: "monospace",
+    color: colores.ayuda,
+  },
+  descripcion: {
+    flex: 1,
+    fontWeight: "bold",
+  },
+  negrita: {
+    fontWeight: "bold",
+  },
+  fusion: {
+    gap: 4,
+  },
+  textoFusion: {
+    color: colores.principal,
+  },
+  alias: {
+    color: colores.ok,
+  },
+  candidatos: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colores.borde,
+    borderRadius: 6,
+    overflow: "hidden",
+    backgroundColor: "white",
+  },
+  candidato: {
+    flexDirection: "row",
+    gap: 10,
+    padding: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colores.borde,
+  },
+  candidatoElegido: {
+    backgroundColor: colores.elegido,
+  },
+  marca: {
+    color: colores.principal,
+    fontSize: 16,
+  },
+  flex: {
+    flex: 1,
+  },
+  rank: {
+    color: colores.ayuda,
+  },
+  senales: {
+    fontSize: 11,
+    color: colores.ayuda,
+    fontFamily: "monospace",
+  },
+  acciones: {
+    flexDirection: "row",
+    gap: 8,
+  },
+  accion: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: colores.borde,
+    backgroundColor: "white",
+  },
+  accionActiva: {
+    borderColor: colores.principal,
+    backgroundColor: colores.principal,
+  },
+  textoAccion: {
+    color: colores.principal,
+  },
+  textoAccionActiva: {
+    color: "white",
+    fontWeight: "bold",
+  },
+  diferencia: {
+    color: colores.textoAviso,
+  },
+});
