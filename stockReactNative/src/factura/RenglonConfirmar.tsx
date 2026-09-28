@@ -1,11 +1,13 @@
 import { useState } from "react";
 import { Keyboard, Pressable, StyleSheet, Text, View } from "react-native";
 
+import { CampoTexto } from "@/componentes/teclado";
 import { colores, comunes } from "@/estilos";
 import type { Decision, Grupo } from "@/factura/agrupar";
 import { diferencias, textoAtributos } from "@/factura/atributos";
 import { BuscadorProducto } from "@/factura/BuscadorProducto";
-import type { Candidato } from "@/tipos";
+import { FormAtributos } from "@/factura/FormAtributos";
+import type { Atributos, Candidato } from "@/tipos";
 
 /**
  * RenglonConfirmar — una decisión.
@@ -15,12 +17,10 @@ import type { Candidato } from "@/tipos";
  * dos filas. Cuáles filas cubre se muestra, porque es información que el
  * usuario quiere ver antes de sumar stock por una cantidad que no leyó.
  *
- * Con un producto elegido se muestran los atributos que ese producto ya tiene
- * —son con los que se queda— y, si el renglón dice otra marca, color o
- * contenido, un aviso: puede ser el producto equivocado.
- *
- * Etapa 5b: elegir un candidato, buscar otro en el catálogo o descartar.
- * "Producto nuevo" llega en 5c.
+ * Atributos: con "Producto nuevo" aparece el formulario, precargado con la
+ * propuesta del LLM. Con un producto elegido se muestran los que ese producto
+ * ya tiene —son con los que se queda— y, si el renglón dice otra marca, color
+ * o contenido, un aviso: puede ser el producto equivocado.
  */
 
 function num(v: number | null): string {
@@ -49,6 +49,12 @@ export function RenglonConfirmar({
 }) {
   const [verOriginales, setVerOriginales] = useState(false);
   const [buscando, setBuscando] = useState(false);
+  const [nombreNuevo, setNombreNuevo] = useState(grupo.descripcion ?? "");
+  // Vive acá y no en el formulario: si el usuario sale de "nuevo" y vuelve,
+  // encuentra lo que había editado y no la propuesta original.
+  const [atributosNuevo, setAtributosNuevo] = useState<Atributos | null>(
+    grupo.atributos,
+  );
 
   const fusionado = grupo.filas.length > 1;
   const elegido =
@@ -119,8 +125,7 @@ export function RenglonConfirmar({
 
       {grupo.candidatos.length === 0 && !fueraDeLista ? (
         <Text style={comunes.ayuda}>
-          Sin candidatos. Buscá en el catálogo o descartá (crear el producto
-          llega en la próxima etapa).
+          Sin candidatos. Buscá en el catálogo, creá el producto o descartá.
         </Text>
       ) : (
         <View accessibilityRole="radiogroup" style={styles.candidatos}>
@@ -175,6 +180,19 @@ export function RenglonConfirmar({
 
       <View style={styles.acciones}>
         <Accion
+          titulo="Producto nuevo"
+          activa={decision?.tipo === "nuevo"}
+          onPress={() =>
+            decision?.tipo === "nuevo"
+              ? onDecidir(undefined)
+              : onDecidir({
+                  tipo: "nuevo",
+                  nombre: nombreNuevo,
+                  atributos: atributosNuevo,
+                })
+          }
+        />
+        <Accion
           titulo="Buscar otro"
           activa={buscando}
           onPress={() => setBuscando(!buscando)}
@@ -198,6 +216,32 @@ export function RenglonConfirmar({
             Keyboard.dismiss();
           }}
         />
+      )}
+
+      {decision?.tipo === "nuevo" && (
+        <View style={styles.nuevo}>
+          <Text style={comunes.ayuda}>nombre del producto nuevo</Text>
+          <CampoTexto
+            value={nombreNuevo}
+            onChangeText={(v) => {
+              setNombreNuevo(v);
+              onDecidir({ tipo: "nuevo", nombre: v, atributos: atributosNuevo });
+            }}
+          />
+          {nombreNuevo.trim() === "" && (
+            <Text style={styles.diferencia}>
+              Falta el nombre: sin él, este renglón no cuenta como decidido.
+            </Text>
+          )}
+          <FormAtributos
+            inicial={atributosNuevo}
+            hayPropuesta={grupo.atributos !== null}
+            onCambio={(a) => {
+              setAtributosNuevo(a);
+              onDecidir({ tipo: "nuevo", nombre: nombreNuevo, atributos: a });
+            }}
+          />
+        </View>
       )}
 
       {decision?.tipo === "producto" && (
@@ -317,7 +361,11 @@ const styles = StyleSheet.create({
   },
   acciones: {
     flexDirection: "row",
+    flexWrap: "wrap",
     gap: 8,
+  },
+  nuevo: {
+    gap: 6,
   },
   accion: {
     paddingHorizontal: 12,

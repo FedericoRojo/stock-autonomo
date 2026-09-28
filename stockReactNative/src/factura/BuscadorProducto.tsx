@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { buscarProductos } from "@/api";
+import { CampoTexto } from "@/componentes/teclado";
 import { colores, comunes } from "@/estilos";
 import { textoAtributos } from "@/factura/atributos";
 import type { Candidato } from "@/tipos";
@@ -58,7 +59,7 @@ export function BuscadorProducto({
 
   return (
     <View style={styles.contenedor}>
-      <TextInput
+      <CampoTexto
         value={q}
         onChangeText={setQ}
         autoFocus
@@ -103,13 +104,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   campo: {
-    borderWidth: 1,
     borderColor: colores.principal,
-    borderRadius: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 16,
-    backgroundColor: "white",
   },
   resultados: {
     borderWidth: StyleSheet.hairlineWidth,

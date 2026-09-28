@@ -4,7 +4,7 @@ import { Alert, ScrollView, StyleSheet, Text } from "react-native";
 import { confirmarFactura } from "@/api";
 import { BarraInferior } from "@/componentes/BarraInferior";
 import { Boton } from "@/componentes/Boton";
-import { EvitarTeclado, useSeguirFoco } from "@/componentes/teclado";
+import { EvitarTeclado, SeguirFoco, useSeguirFoco } from "@/componentes/teclado";
 import { colores, comunes } from "@/estilos";
 import {
   agrupar,
@@ -74,7 +74,7 @@ export function PantallaConfirmar({
 
   // El buscador de cada renglón está en el medio de la lista: sin esto, el
   // teclado lo tapa (ver `componentes/teclado.tsx`).
-  const { scroll, contenido } = useSeguirFoco();
+  const { scroll, contenido, llevarAlFoco } = useSeguirFoco();
 
   function decidir(grupo: Grupo, d: Decision | undefined) {
     setDecisiones((previas) => {
@@ -85,7 +85,12 @@ export function PantallaConfirmar({
     });
   }
 
-  const faltan = grupos.length - decisiones.size;
+  // Un producto nuevo sin nombre no cuenta como decidido: el server lo
+  // rechazaría (el nombre tiene largo mínimo 1) con un 422 poco legible.
+  const completas = [...decisiones.values()].filter(
+    (d) => d.tipo !== "nuevo" || d.nombre.trim() !== "",
+  ).length;
+  const faltan = grupos.length - completas;
   const fusionados = grupos.filter((g) => g.filas.length > 1);
 
   /**
@@ -127,31 +132,33 @@ export function PantallaConfirmar({
         contentContainerStyle={comunes.pantallaScroll}
         keyboardShouldPersistTaps="handled"
       >
-        <Text style={comunes.ayuda}>
-          {grupos.length} decisiones sobre {factura.doc.items.length} renglones
-        </Text>
-
-        {fusionados.length > 0 && (
-          <Text style={styles.aviso}>
-            {fusionados.length}{" "}
-            {fusionados.length === 1 ? "artículo aparece" : "artículos aparecen"}{" "}
-            más de una vez en esta factura y se decide
-            {fusionados.length === 1 ? "" : "n"} una sola vez:{" "}
-            {fusionados.map((g) => g.codigo).join(", ")}. Los renglones se guardan
-            como se leyeron; lo que se unifica es a qué producto van.
+        <SeguirFoco llevarAlFoco={llevarAlFoco}>
+          <Text style={comunes.ayuda}>
+            {grupos.length} decisiones sobre {factura.doc.items.length} renglones
           </Text>
-        )}
 
-        {error && <Text style={comunes.error}>{error}</Text>}
+          {fusionados.length > 0 && (
+            <Text style={styles.aviso}>
+              {fusionados.length}{" "}
+              {fusionados.length === 1 ? "artículo aparece" : "artículos aparecen"}{" "}
+              más de una vez en esta factura y se decide
+              {fusionados.length === 1 ? "" : "n"} una sola vez:{" "}
+              {fusionados.map((g) => g.codigo).join(", ")}. Los renglones se guardan
+              como se leyeron; lo que se unifica es a qué producto van.
+            </Text>
+          )}
 
-        {grupos.map((g) => (
-          <RenglonConfirmar
-            key={claveDe(g)}
-            grupo={g}
-            decision={decisiones.get(claveDe(g))}
-            onDecidir={(d) => decidir(g, d)}
-          />
-        ))}
+          {error && <Text style={comunes.error}>{error}</Text>}
+
+          {grupos.map((g) => (
+            <RenglonConfirmar
+              key={claveDe(g)}
+              grupo={g}
+              decision={decisiones.get(claveDe(g))}
+              onDecidir={(d) => decidir(g, d)}
+            />
+          ))}
+        </SeguirFoco>
       </ScrollView>
 
       <BarraInferior>

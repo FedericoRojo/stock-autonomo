@@ -5,14 +5,13 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { listarProveedores, subirFactura, urlServer, verFactura } from "@/api";
 import { Boton } from "@/componentes/Boton";
-import { EvitarTeclado, useSeguirFoco } from "@/componentes/teclado";
+import { CampoTexto, EvitarTeclado, useSeguirFoco } from "@/componentes/teclado";
 import { colores, comunes } from "@/estilos";
 import { Bloqueo } from "@/factura/Bloqueo";
 import { useFactura } from "@/factura/contexto";
@@ -165,7 +164,7 @@ export default function NuevaFactura() {
               Abrir una factura ya procesada por su id, sin llamar al modelo.
               Sirve para iterar las pantallas siguientes sin gastar cuota.
             </Text>
-            <TextInput
+            <CampoTexto
               value={idBuscado}
               onChangeText={setIdBuscado}
               onSubmitEditing={abrirExistente}
@@ -173,7 +172,6 @@ export default function NuevaFactura() {
               autoCapitalize="none"
               autoCorrect={false}
               returnKeyType="go"
-              style={styles.campo}
             />
             <Boton
               titulo="Abrir"
@@ -208,13 +206,5 @@ const styles = StyleSheet.create({
     paddingTop: 16,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colores.borde,
-  },
-  campo: {
-    borderWidth: 1,
-    borderColor: colores.borde,
-    borderRadius: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 16,
   },
 });
