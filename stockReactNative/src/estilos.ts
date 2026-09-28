@@ -1,0 +1,36 @@
+import { StyleSheet } from "react-native";
+
+/**
+ * estilos.ts — lo que se repite entre pantallas.
+ *
+ * No hay CSS ni cascada: cada componente recibe sus estilos a mano, así que lo
+ * compartido vive acá y se importa. Lo que es de una sola pantalla queda en su
+ * propio `StyleSheet.create`, al pie del archivo.
+ */
+
+export const colores = {
+  principal: "#1f6feb",
+  error: "#b00020",
+  ayuda: "#666",
+  borde: "#ccc",
+  elegido: "#e7f0fd",
+  deshabilitado: "#9bb8e8",
+};
+
+export const comunes = StyleSheet.create({
+  pantalla: {
+    flex: 1,
+    padding: 16,
+    gap: 12,
+  },
+  titulo: {
+    fontSize: 20,
+    fontWeight: "bold",
+  },
+  ayuda: {
+    color: colores.ayuda,
+  },
+  error: {
+    color: colores.error,
+  },
+});
