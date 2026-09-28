@@ -15,6 +15,11 @@ export const colores = {
   borde: "#ccc",
   elegido: "#e7f0fd",
   deshabilitado: "#9bb8e8",
+  ok: "#1a7f37",
+  fondoOk: "#dafbe1",
+  fondoAviso: "#fff8c5",
+  bordeAviso: "#d4a72c",
+  tarjeta: "#f6f8fa",
 };
 
 export const comunes = StyleSheet.create({

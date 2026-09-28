@@ -41,4 +41,9 @@ const bordes = useSafeAreaInsets();
 <ScrollView contentContainerStyle={[comunes.pantallaScroll, { paddingBottom: 16 + bordes.bottom }]}>
 ```
 
-Ver `src/app/factura/index.tsx` y `src/app/factura/resultado.tsx`.
+Si la pantalla tiene acciones fijas abajo (`componentes/BarraInferior`), el
+borde lo suma la barra y el `ScrollView` va sin él: lo que queda pegado al
+borde es la barra, no la lista.
+
+Ver `src/app/factura/index.tsx` (sin barra) y `src/app/factura/resultado.tsx`
+(con barra).
