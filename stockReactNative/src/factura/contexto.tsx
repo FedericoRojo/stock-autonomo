@@ -1,6 +1,6 @@
 import { createContext, useContext, useState, type ReactNode } from "react";
 
-import type { HojaSubida } from "@/api";
+import type { Hoja } from "@/factura/captura";
 import type {
   CandidatosFactura,
   Proveedor,
@@ -24,8 +24,8 @@ import type {
 interface FacturaEnCurso {
   proveedor: Proveedor | null;
   setProveedor: (p: Proveedor | null) => void;
-  hojas: HojaSubida[];
-  setHojas: (hojas: HojaSubida[]) => void;
+  hojas: Hoja[];
+  setHojas: (hojas: Hoja[]) => void;
   resultado: RespuestaFactura | null;
   setResultado: (r: RespuestaFactura | null) => void;
   candidatos: CandidatosFactura | null;
@@ -40,7 +40,7 @@ const Contexto = createContext<FacturaEnCurso | null>(null);
 
 export function FacturaProvider({ children }: { children: ReactNode }) {
   const [proveedor, setProveedor] = useState<Proveedor | null>(null);
-  const [hojas, setHojas] = useState<HojaSubida[]>([]);
+  const [hojas, setHojas] = useState<Hoja[]>([]);
   const [resultado, setResultado] = useState<RespuestaFactura | null>(null);
   const [candidatos, setCandidatos] = useState<CandidatosFactura | null>(null);
   const [resumen, setResumen] = useState<ResumenConfirmacion | null>(null);

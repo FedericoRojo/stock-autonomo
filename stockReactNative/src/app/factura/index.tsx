@@ -1,29 +1,44 @@
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from "react-native";
+import {
+  ActivityIndicator,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
 
-import { listarProveedores, urlServer } from "@/api";
+import { listarProveedores, subirFactura, urlServer, verFactura } from "@/api";
 import { Boton } from "@/componentes/Boton";
-import { comunes } from "@/estilos";
+import { colores, comunes } from "@/estilos";
+import { Bloqueo } from "@/factura/Bloqueo";
 import { useFactura } from "@/factura/contexto";
+import { ListaHojas } from "@/factura/ListaHojas";
 import { SelectorProveedor } from "@/factura/SelectorProveedor";
 import type { Proveedor } from "@/tipos";
 
 /**
- * factura/index.tsx — el primer paso: proveedor (y, en la etapa 3, las hojas).
+ * factura/index.tsx — el primer paso: proveedor, hojas, procesar.
  *
- * La lista de proveedores es de esta pantalla (se pide al montarla); el
- * proveedor ELEGIDO es de la factura, así que va al Context: la pantalla de
- * resultado lo lee de ahí.
+ *     elegir proveedor → hojas en orden → POST /facturas → resultado
+ *
+ * La lista de proveedores y el "procesando" son de esta pantalla; lo que es de
+ * la factura (proveedor elegido, hojas, resultado) va al Context, porque las
+ * pantallas que siguen lo leen de ahí.
  */
 export default function NuevaFactura() {
-  const { proveedor, setProveedor } = useFactura();
+  const { proveedor, setProveedor, hojas, setHojas, setResultado } = useFactura();
 
   const [proveedores, setProveedores] = useState<Proveedor[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [errorProveedores, setErrorProveedores] = useState<string | null>(null);
   const [cargando, setCargando] = useState(true);
   /** Sube con cada "Reintentar"; el efecto depende de él y vuelve a pedir. */
   const [intento, setIntento] = useState(0);
+
+  const [procesando, setProcesando] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [idBuscado, setIdBuscado] = useState("");
 
   // El estado sólo cambia en los callbacks de la promesa, nunca en el cuerpo
   // del efecto: así lo pide el lint del React Compiler. `vigente` descarta la
@@ -34,13 +49,13 @@ export default function NuevaFactura() {
       .then((ps) => {
         if (!vigente) return;
         setProveedores(ps);
-        setError(null);
+        setErrorProveedores(null);
       })
       .catch((e: Error) => {
         // Un server caído o una IP equivocada no dan un 500 sino un
         // "Network request failed" pelado, que es el "Failed to fetch" del
         // browser: por eso se muestra a qué server se intentó llegar.
-        if (vigente) setError(e.message);
+        if (vigente) setErrorProveedores(e.message);
       })
       .finally(() => {
         if (vigente) setCargando(false);
@@ -55,16 +70,49 @@ export default function NuevaFactura() {
     setIntento((i) => i + 1);
   }
 
-  return (
-    <ScrollView contentContainerStyle={comunes.pantalla}>
-      <Text style={comunes.titulo}>1 · Proveedor</Text>
+  async function procesar() {
+    if (proveedor === null || hojas.length === 0) return;
+    setError(null);
+    setProcesando(true);
+    try {
+      setResultado(await subirFactura(proveedor.id, hojas));
+      router.push("/factura/resultado");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setProcesando(false);
+    }
+  }
 
+  /** El atajo: una factura ya procesada, sin llamar al modelo ni gastar cuota. */
+  async function abrirExistente() {
+    const id = idBuscado.trim();
+    if (!id) return;
+    setError(null);
+    try {
+      setResultado(await verFactura(id));
+      router.push("/factura/resultado");
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+
+  const listo = proveedor !== null && hojas.length > 0;
+
+  return (
+    <ScrollView
+      contentContainerStyle={comunes.pantalla}
+      keyboardShouldPersistTaps="handled"
+    >
+      {error && <Text style={comunes.error}>{error}</Text>}
+
+      <Text style={comunes.titulo}>1 · Proveedor</Text>
       {cargando ? (
         <ActivityIndicator size="large" />
-      ) : error ? (
-        <View style={styles.cajaError}>
+      ) : errorProveedores ? (
+        <View style={styles.bloque}>
           <Text style={comunes.error}>
-            No se pudieron traer los proveedores: {error}
+            No se pudieron traer los proveedores: {errorProveedores}
           </Text>
           <Text style={comunes.ayuda}>
             Server: {servidorVisible()}. ¿Está levantado uvicorn con --host
@@ -80,13 +128,47 @@ export default function NuevaFactura() {
         />
       )}
 
-      {/* Provisorio (etapa 2): salta a la pantalla siguiente sin subir nada,
-          para probar la navegación. En la etapa 3 pasa a ser "Procesar". */}
-      <Boton
-        titulo="Siguiente →"
-        deshabilitado={proveedor === null}
-        onPress={() => router.push("/factura/resultado")}
-      />
+      <Text style={comunes.titulo}>2 · Hojas</Text>
+      <ListaHojas hojas={hojas} onCambiar={setHojas} />
+
+      <View style={styles.bloque}>
+        <Boton titulo="Procesar factura" deshabilitado={!listo} onPress={procesar} />
+        <Text style={comunes.ayuda}>
+          {listo
+            ? "Va a tardar varios minutos: una llamada al modelo por hoja."
+            : "Hace falta un proveedor y al menos una hoja."}
+        </Text>
+      </View>
+
+      {/* `__DEV__` es true mientras la app corre desde `npx expo start`: el
+          atajo no existiría en una versión instalada de verdad. */}
+      {__DEV__ && (
+        <View style={[styles.bloque, styles.atajo]}>
+          <Text style={comunes.titulo}>Atajo de desarrollo</Text>
+          <Text style={comunes.ayuda}>
+            Abrir una factura ya procesada por su id, sin llamar al modelo.
+            Sirve para iterar las pantallas siguientes sin gastar cuota.
+          </Text>
+          <TextInput
+            value={idBuscado}
+            onChangeText={setIdBuscado}
+            onSubmitEditing={abrirExistente}
+            placeholder="20260922-113232-05079b"
+            autoCapitalize="none"
+            autoCorrect={false}
+            returnKeyType="go"
+            style={styles.campo}
+          />
+          <Boton
+            titulo="Abrir"
+            secundario
+            deshabilitado={idBuscado.trim() === ""}
+            onPress={abrirExistente}
+          />
+        </View>
+      )}
+
+      {procesando && <Bloqueo hojas={hojas.length} />}
     </ScrollView>
   );
 }
@@ -101,7 +183,21 @@ function servidorVisible(): string {
 }
 
 const styles = StyleSheet.create({
-  cajaError: {
+  bloque: {
     gap: 8,
+  },
+  atajo: {
+    marginTop: 16,
+    paddingTop: 16,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colores.borde,
+  },
+  campo: {
+    borderWidth: 1,
+    borderColor: colores.borde,
+    borderRadius: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 16,
   },
 });

@@ -1,27 +1,55 @@
 import { router } from "expo-router";
-import { Text, View } from "react-native";
+import { ScrollView, StyleSheet, Text } from "react-native";
 
 import { Boton } from "@/componentes/Boton";
 import { comunes } from "@/estilos";
 import { useFactura } from "@/factura/contexto";
 
 /**
- * factura/resultado.tsx — lo que extrajo el modelo. Provisoria (etapa 2).
+ * factura/resultado.tsx — lo que extrajo el modelo. Provisoria (etapa 3).
  *
- * Por ahora sólo prueba que el Context cruza pantallas: el proveedor se eligió
- * en la anterior y se lee acá. En la etapa 4 muestra los renglones.
+ * Por ahora muestra lo mínimo para verificar la subida: el `id` (seleccionable,
+ * para anotarlo y usar el atajo), cuántos renglones vinieron y los avisos. En
+ * la etapa 4 muestra los renglones.
  */
 export default function Resultado() {
-  const { proveedor } = useFactura();
+  const { resultado } = useFactura();
+
+  if (!resultado) {
+    return (
+      <ScrollView contentContainerStyle={comunes.pantalla}>
+        <Text style={comunes.ayuda}>No hay ninguna factura abierta.</Text>
+      </ScrollView>
+    );
+  }
 
   return (
-    <View style={comunes.pantalla}>
-      <Text>Proveedor elegido: {proveedor?.nombre ?? "(ninguno)"}</Text>
+    <ScrollView contentContainerStyle={comunes.pantalla}>
+      <Text style={comunes.titulo}>{resultado.proveedor.nombre}</Text>
+      <Text selectable style={styles.id}>
+        {resultado.id}
+      </Text>
+      <Text>
+        {resultado.hojas} {resultado.hojas === 1 ? "hoja" : "hojas"} ·{" "}
+        {resultado.doc.items.length} renglones · {resultado.estado}
+      </Text>
+      {resultado.avisos.map((aviso, i) => (
+        <Text key={i} style={comunes.error}>
+          {aviso}
+        </Text>
+      ))}
       <Text style={comunes.ayuda}>Acá van a ir los renglones extraídos.</Text>
       <Boton
         titulo="Confirmar renglones →"
         onPress={() => router.push("/factura/confirmar")}
       />
-    </View>
+    </ScrollView>
   );
 }
+
+const styles = StyleSheet.create({
+  id: {
+    fontFamily: "monospace",
+    fontSize: 16,
+  },
+});
