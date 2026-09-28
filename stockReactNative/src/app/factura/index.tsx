@@ -1,10 +1,7 @@
 import { router } from "expo-router";
-import { useHeaderHeight } from "expo-router/react-navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
-  Keyboard,
-  KeyboardAvoidingView,
   ScrollView,
   StyleSheet,
   Text,
@@ -15,6 +12,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { listarProveedores, subirFactura, urlServer, verFactura } from "@/api";
 import { Boton } from "@/componentes/Boton";
+import { EvitarTeclado, useSeguirFoco } from "@/componentes/teclado";
 import { colores, comunes } from "@/estilos";
 import { Bloqueo } from "@/factura/Bloqueo";
 import { useFactura } from "@/factura/contexto";
@@ -44,24 +42,13 @@ export default function NuevaFactura() {
   const [error, setError] = useState<string | null>(null);
   const [idBuscado, setIdBuscado] = useState("");
 
-  const alturaBarra = useHeaderHeight();
   // Con edge-to-edge el contenido llega hasta el borde físico, por debajo de
   // la barra de navegación de Android: sin este margen, el final de la página
   // queda escondido y el scroll no llega a mostrarlo.
   const bordes = useSafeAreaInsets();
-  const scroll = useRef<ScrollView>(null);
-  const campoId = useRef<TextInput>(null);
-
-  // El campo del atajo es lo último de la pantalla, así que cuando el teclado
-  // aparece por él, alcanza con bajar hasta el final. Se espera a
-  // `keyboardDidShow` y no al foco porque recién ahí el `KeyboardAvoidingView`
-  // achicó el área y hay lugar a dónde bajar.
-  useEffect(() => {
-    const sub = Keyboard.addListener("keyboardDidShow", () => {
-      if (campoId.current?.isFocused()) scroll.current?.scrollToEnd();
-    });
-    return () => sub.remove();
-  }, []);
+  // El campo del atajo es lo último de la pantalla: sin esto, el teclado lo
+  // tapa (ver `componentes/teclado.tsx`).
+  const { scroll, contenido } = useSeguirFoco();
 
   // El estado sólo cambia en los callbacks de la promesa, nunca en el cuerpo
   // del efecto: así lo pide el lint del React Compiler. `vigente` descarta la
@@ -122,19 +109,11 @@ export default function NuevaFactura() {
 
   const listo = proveedor !== null && hojas.length > 0;
 
-  // `behavior="padding"` también en Android: con edge-to-edge (obligatorio en
-  // este SDK) Android ya no achica la ventana cuando sale el teclado, así que
-  // alguien tiene que hacerle lugar. El offset es la barra de arriba: el
-  // `KeyboardAvoidingView` calcula con su posición relativa a su contenedor,
-  // no a la pantalla, y sin él se queda corto justo esa altura.
   return (
-    <KeyboardAvoidingView
-      behavior="padding"
-      keyboardVerticalOffset={alturaBarra}
-      style={styles.flex}
-    >
+    <EvitarTeclado>
       <ScrollView
         ref={scroll}
+        innerViewRef={contenido}
         contentContainerStyle={[
           comunes.pantallaScroll,
           { paddingBottom: 16 + bordes.bottom },
@@ -187,7 +166,6 @@ export default function NuevaFactura() {
               Sirve para iterar las pantallas siguientes sin gastar cuota.
             </Text>
             <TextInput
-              ref={campoId}
               value={idBuscado}
               onChangeText={setIdBuscado}
               onSubmitEditing={abrirExistente}
@@ -208,7 +186,7 @@ export default function NuevaFactura() {
 
         {procesando && <Bloqueo hojas={hojas.length} />}
       </ScrollView>
-    </KeyboardAvoidingView>
+    </EvitarTeclado>
   );
 }
 
@@ -222,9 +200,6 @@ function servidorVisible(): string {
 }
 
 const styles = StyleSheet.create({
-  flex: {
-    flex: 1,
-  },
   bloque: {
     gap: 8,
   },

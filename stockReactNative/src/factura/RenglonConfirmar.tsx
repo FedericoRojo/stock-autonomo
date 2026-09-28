@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Keyboard, Pressable, StyleSheet, Text, View } from "react-native";
 
 import { colores, comunes } from "@/estilos";
 import type { Decision, Grupo } from "@/factura/agrupar";
 import { diferencias, textoAtributos } from "@/factura/atributos";
+import { BuscadorProducto } from "@/factura/BuscadorProducto";
 import type { Candidato } from "@/tipos";
 
 /**
@@ -18,8 +19,8 @@ import type { Candidato } from "@/tipos";
  * —son con los que se queda— y, si el renglón dice otra marca, color o
  * contenido, un aviso: puede ser el producto equivocado.
  *
- * Etapa 5a: elegir un candidato o descartar. "Buscar otro" y "Producto nuevo"
- * llegan en 5b y 5c.
+ * Etapa 5b: elegir un candidato, buscar otro en el catálogo o descartar.
+ * "Producto nuevo" llega en 5c.
  */
 
 function num(v: number | null): string {
@@ -47,6 +48,7 @@ export function RenglonConfirmar({
   onDecidir: (d: Decision | undefined) => void;
 }) {
   const [verOriginales, setVerOriginales] = useState(false);
+  const [buscando, setBuscando] = useState(false);
 
   const fusionado = grupo.filas.length > 1;
   const elegido =
@@ -64,6 +66,14 @@ export function RenglonConfirmar({
       atributos: c.atributos,
     });
   }
+
+  // Un producto elegido con el buscador no está en `grupo.candidatos`, así que
+  // se muestra aparte: sin esto el usuario elige algo y la pantalla no cambia.
+  const fueraDeLista =
+    decision?.tipo === "producto" &&
+    !grupo.candidatos.some((c) => c.producto_id === decision.producto_id)
+      ? decision
+      : null;
 
   return (
     <View style={[styles.tarjeta, decision && styles.decidida]}>
@@ -107,10 +117,10 @@ export function RenglonConfirmar({
         </Text>
       )}
 
-      {grupo.candidatos.length === 0 ? (
+      {grupo.candidatos.length === 0 && !fueraDeLista ? (
         <Text style={comunes.ayuda}>
-          Sin candidatos. Por ahora sólo se puede descartar: buscar en el
-          catálogo y crear el producto llegan en las próximas etapas.
+          Sin candidatos. Buscá en el catálogo o descartá (crear el producto
+          llega en la próxima etapa).
         </Text>
       ) : (
         <View accessibilityRole="radiogroup" style={styles.candidatos}>
@@ -138,33 +148,57 @@ export function RenglonConfirmar({
               </Pressable>
             );
           })}
+          {fueraDeLista && (
+            <Pressable
+              accessibilityRole="radio"
+              accessibilityState={{ checked: true }}
+              onPress={() => onDecidir(undefined)}
+              style={[styles.candidato, styles.candidatoElegido]}
+            >
+              <Text style={styles.marca}>●</Text>
+              <View style={styles.flex}>
+                <Text>
+                  <Text style={styles.rank}>· </Text>
+                  {fueraDeLista.nombre}
+                </Text>
+                {fueraDeLista.atributos && (
+                  <Text style={comunes.ayuda}>
+                    {textoAtributos(fueraDeLista.atributos)}
+                  </Text>
+                )}
+                <Text style={styles.senales}>elegido a mano</Text>
+              </View>
+            </Pressable>
+          )}
         </View>
       )}
 
       <View style={styles.acciones}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityState={{ selected: decision?.tipo === "descartar" }}
+        <Accion
+          titulo="Buscar otro"
+          activa={buscando}
+          onPress={() => setBuscando(!buscando)}
+        />
+        <Accion
+          titulo="Descartar"
+          activa={decision?.tipo === "descartar"}
           onPress={() =>
             decision?.tipo === "descartar"
               ? onDecidir(undefined)
               : onDecidir({ tipo: "descartar" })
           }
-          style={[
-            styles.accion,
-            decision?.tipo === "descartar" && styles.accionActiva,
-          ]}
-        >
-          <Text
-            style={[
-              styles.textoAccion,
-              decision?.tipo === "descartar" && styles.textoAccionActiva,
-            ]}
-          >
-            Descartar
-          </Text>
-        </Pressable>
+        />
       </View>
+
+      {buscando && (
+        <BuscadorProducto
+          onElegir={(c) => {
+            elegir(c);
+            setBuscando(false);
+            Keyboard.dismiss();
+          }}
+        />
+      )}
 
       {decision?.tipo === "producto" && (
         <Text style={comunes.ayuda}>
@@ -183,6 +217,33 @@ export function RenglonConfirmar({
         </Text>
       ))}
     </View>
+  );
+}
+
+/**
+ * Un botón de acción del renglón. `activa` es "esto es lo que está elegido
+ * (o abierto)": tocarlo de nuevo lo deshace.
+ */
+function Accion({
+  titulo,
+  activa,
+  onPress,
+}: {
+  titulo: string;
+  activa: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ selected: activa }}
+      onPress={onPress}
+      style={[styles.accion, activa && styles.accionActiva]}
+    >
+      <Text style={[styles.textoAccion, activa && styles.textoAccionActiva]}>
+        {titulo}
+      </Text>
+    </Pressable>
   );
 }
 

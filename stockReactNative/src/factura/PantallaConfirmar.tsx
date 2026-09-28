@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { Alert, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Alert, ScrollView, StyleSheet, Text } from "react-native";
 
 import { confirmarFactura } from "@/api";
 import { BarraInferior } from "@/componentes/BarraInferior";
 import { Boton } from "@/componentes/Boton";
+import { EvitarTeclado, useSeguirFoco } from "@/componentes/teclado";
 import { colores, comunes } from "@/estilos";
 import {
   agrupar,
@@ -71,6 +72,10 @@ export function PantallaConfirmar({
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // El buscador de cada renglón está en el medio de la lista: sin esto, el
+  // teclado lo tapa (ver `componentes/teclado.tsx`).
+  const { scroll, contenido } = useSeguirFoco();
+
   function decidir(grupo: Grupo, d: Decision | undefined) {
     setDecisiones((previas) => {
       const copia = new Map(previas);
@@ -112,9 +117,16 @@ export function PantallaConfirmar({
     }
   }
 
+  // `keyboardShouldPersistTaps`: con el teclado abierto por el buscador, el
+  // primer toque en un resultado tiene que elegirlo, no sólo cerrar el teclado.
   return (
-    <View style={styles.flex}>
-      <ScrollView contentContainerStyle={comunes.pantallaScroll}>
+    <EvitarTeclado>
+      <ScrollView
+        ref={scroll}
+        innerViewRef={contenido}
+        contentContainerStyle={comunes.pantallaScroll}
+        keyboardShouldPersistTaps="handled"
+      >
         <Text style={comunes.ayuda}>
           {grupos.length} decisiones sobre {factura.doc.items.length} renglones
         </Text>
@@ -154,14 +166,11 @@ export function PantallaConfirmar({
           onPress={pedirConfirmacion}
         />
       </BarraInferior>
-    </View>
+    </EvitarTeclado>
   );
 }
 
 const styles = StyleSheet.create({
-  flex: {
-    flex: 1,
-  },
   aviso: {
     padding: 12,
     borderRadius: 6,
