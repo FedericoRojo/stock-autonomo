@@ -1,1 +1,25 @@
 @AGENTS.md
+
+## Problemas conocidos de este proyecto
+
+### Rutas tipadas desactualizadas (`.expo/types/router.d.ts`)
+
+`typedRoutes` está activo (`app.json`): `npx expo start` genera la lista de rutas
+en `.expo/types/router.d.ts` y TypeScript verifica cada `router.push(...)` contra
+ella. En Windows, si se crean archivos con el server corriendo, la regeneración
+incremental la arma mal:
+
+- mete como rutas archivos que no son pantallas (`/../estilos`, `/../componentes/Boton`);
+- registra `factura/index.tsx` como `/factura/index` en vez de `/factura`.
+
+Síntoma: el editor o `npx tsc --noEmit` marcan errores en rutas que existen
+(`Argument of type '"/factura"' is not assignable to parameter of type ...`).
+La app funciona igual: es sólo el archivo de tipos.
+
+Arreglo: **reiniciar `npx expo start`**, que genera la lista desde cero. Sin
+tocar el server que está corriendo, también sirve levantar uno temporal en otro
+puerto unos segundos:
+
+```bash
+CI=1 timeout 60 npx expo start --port 8095
+```
