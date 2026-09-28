@@ -23,3 +23,22 @@ puerto unos segundos:
 ```bash
 CI=1 timeout 60 npx expo start --port 8095
 ```
+
+### Pantallas con `ScrollView`: `pantallaScroll` y el margen inferior
+
+Dos errores que ya pasaron y dejan el final de la página fuera de alcance:
+
+- **`contentContainerStyle` nunca con `comunes.pantalla`**, que tiene `flex: 1`:
+  clava el contenido al alto de la ventana y no queda nada que scrollear. Va
+  `comunes.pantallaScroll` (`flexGrow: 1`). `comunes.pantalla` es para un `View`.
+- **Sumar el borde inferior del sistema.** Android es edge-to-edge en este SDK:
+  el contenido llega hasta el borde físico y la barra de navegación (botones o
+  gestos) tapa lo último. Con `useSafeAreaInsets()` de
+  `react-native-safe-area-context`:
+
+```tsx
+const bordes = useSafeAreaInsets();
+<ScrollView contentContainerStyle={[comunes.pantallaScroll, { paddingBottom: 16 + bordes.bottom }]}>
+```
+
+Ver `src/app/factura/index.tsx` y `src/app/factura/resultado.tsx`.
