@@ -35,7 +35,7 @@ from pydantic import BaseModel, Field
 
 from nucleo.esquema import CAMPOS_ITEM, ESQUEMA
 
-from .enriquecer import UNIDADES_VALIDAS
+from .facturas.enriquecer import UNIDADES_VALIDAS
 
 __all__ = ["ItemFactura", "TotalesFactura", "DocumentoFactura",
            "RespuestaFactura", "Proveedor", "ProveedorNuevo",

@@ -1,6 +1,6 @@
 """embeddings.py — texto → vector, con el modelo de embeddings de NVIDIA.
 
-    from app.embeddings import embeber, texto_producto, literal
+    from app.conversacion.embeddings import embeber, texto_producto, literal
     embeber(["algo para alumbrar"], tipo="query")   # → [[0.01, ...]]
 
 Etapa 1.2 del plan de búsqueda conversacional. Es lo que hace que "algo para
@@ -29,7 +29,7 @@ import json
 import os
 import time
 
-from .entorno import DIR_DATOS  # noqa: I001
+from ..base.entorno import DIR_DATOS  # noqa: I001
 
 from api import get_client
 

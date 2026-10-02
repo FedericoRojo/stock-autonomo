@@ -46,20 +46,20 @@ import logging
 from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 
-from . import catalogo
-from .buscar import buscar
-from .catalogo import ProveedorDuplicado
-from .config import MODELO_FACTURA, extraer_factura
-from .confirmar import (ConfirmacionInvalida, YaConfirmada, confirmar,
-                        esta_confirmada)
-from .enriquecer import (a_atributos, avisos_atributos, enriquecer_factura,
-                         leer_enriquecido, sugerir_factor)
-from .entorno import CORS_ORIGENES
+from .base.entorno import CORS_ORIGENES
+from .catalogo import catalogo
+from .catalogo.buscar import buscar
+from .catalogo.catalogo import ProveedorDuplicado
 from .esquemas import (Candidato, CandidatosFactura, CandidatosRenglon,
                        ConfirmacionFactura, Proveedor, ProveedorNuevo,
                        RespuestaFactura, ResumenConfirmacion)
-from .subidas import (HojaEntrante, SubidaInvalida, guardar,
-                      guardar_extraccion, leer_extraccion, leer_meta)
+from .facturas.config import MODELO_FACTURA, extraer_factura
+from .facturas.confirmar import (ConfirmacionInvalida, YaConfirmada, confirmar,
+                                 esta_confirmada)
+from .facturas.enriquecer import (a_atributos, avisos_atributos, enriquecer_factura,
+                                  leer_enriquecido, sugerir_factor)
+from .facturas.subidas import (HojaEntrante, SubidaInvalida, guardar,
+                               guardar_extraccion, leer_extraccion, leer_meta)
 
 log = logging.getLogger("stock")
 

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import pytest
 
-from app.db import SinBaseDeDatos, conexion
+from app.base.db import SinBaseDeDatos, conexion
 from scripts.evaluar import (auc, cargar_anotacion, cargar_rubros, clase, eje,
                              grupos)
 from scripts.perturbaciones import PERTURBACIONES, cambiar_color, cambiar_numero

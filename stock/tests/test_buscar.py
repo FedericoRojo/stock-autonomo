@@ -60,8 +60,8 @@ from decimal import Decimal
 
 import pytest
 
-from app.buscar import buscar, combinar, jaccard
-from app.db import SinBaseDeDatos, conexion
+from app.catalogo.buscar import buscar, combinar, jaccard
+from app.base.db import SinBaseDeDatos, conexion
 from scripts.evaluar import cargar_anotacion
 from scripts.perturbaciones import PERTURBACIONES
 

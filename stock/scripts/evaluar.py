@@ -96,10 +96,10 @@ import sys
 from collections import defaultdict
 from datetime import datetime
 
-from app.buscar import PESOS, UMBRAL_TRGM, combinar, filas_crudas
-from app.db import SinBaseDeDatos, conexion
-from app.entorno import DIR_FACTURAS
-from app.normalizar import normalizar, numeros
+from app.catalogo.buscar import PESOS, UMBRAL_TRGM, combinar, filas_crudas
+from app.base.db import SinBaseDeDatos, conexion
+from app.base.entorno import DIR_FACTURAS
+from app.catalogo.normalizar import normalizar, numeros
 from scripts.catalogo import DIR_IMAGENES
 from scripts.perturbaciones import CAMBIOS, COLORES, PERTURBACIONES
 

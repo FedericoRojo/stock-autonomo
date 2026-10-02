@@ -1,6 +1,6 @@
 """interpretar.py — un mensaje de cliente → la lista de productos que pide.
 
-    from app.interpretar import interpretar
+    from app.conversacion.interpretar import interpretar
     interpretar("hola necesito una birome negra y un cuaderno")
     # → {"pedidos": [{"texto": "birome negra", "tipo": "bolígrafo", ...},
     #                {"texto": "cuaderno", ...}], "latencia_s": ..., ...}
@@ -32,11 +32,11 @@ from __future__ import annotations
 import json
 import os
 
-from .entorno import DIR_DATOS  # noqa: I001
+from ..base.entorno import DIR_DATOS  # noqa: I001
 
 from api import extraer_json
 
-from .llm import MODELO_ENRIQUECER, nulo, pedir_json
+from ..base.llm import MODELO_ENRIQUECER, nulo, pedir_json
 
 __all__ = ["MODELO_INTERPRETAR", "interpretar", "validar", "SISTEMA", "EJEMPLOS"]
 

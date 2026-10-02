@@ -28,7 +28,7 @@ from __future__ import annotations
 
 from nucleo.texto import clave
 
-from .db import conexion, transaccion
+from ..base.db import conexion, transaccion
 from .normalizar import normalizar, numeros
 
 __all__ = ["ProveedorDuplicado", "listar", "crear", "por_id",

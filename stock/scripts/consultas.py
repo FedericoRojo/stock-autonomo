@@ -62,8 +62,8 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-from app.buscar import buscar
-from app.db import SinBaseDeDatos, conexion
+from app.catalogo.buscar import buscar
+from app.base.db import SinBaseDeDatos, conexion
 from scripts.catalogo import DIR_IMAGENES
 from scripts.evaluar import auc
 
@@ -107,8 +107,8 @@ def correr(c: dict, variante: str, cx) -> dict:
     if variante == "base":
         listas = [buscar(c["mensaje"], k=K, cx=cx)["candidatos"]]
     else:
-        from app.buscar_cliente import buscar_pedido
-        from app.interpretar import interpretar
+        from app.conversacion.buscar_cliente import buscar_pedido
+        from app.conversacion.interpretar import interpretar
 
         r = interpretar(c["mensaje"])
         latencia, avisos = r["latencia_s"], r["avisos"]

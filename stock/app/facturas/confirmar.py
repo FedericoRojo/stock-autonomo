@@ -88,10 +88,10 @@ from psycopg.types.json import Jsonb
 
 from nucleo.esquema import CAMPOS_ITEM
 
-from . import catalogo
-from .buscar import PESOS, buscar
-from .db import transaccion
-from .normalizar import normalizar
+from ..base.db import transaccion
+from ..catalogo import catalogo
+from ..catalogo.buscar import PESOS, buscar
+from ..catalogo.normalizar import normalizar
 
 __all__ = ["ConfirmacionInvalida", "YaConfirmada", "confirmar",
            "esta_confirmada"]

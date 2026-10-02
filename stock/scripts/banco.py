@@ -47,9 +47,9 @@ from __future__ import annotations
 import argparse
 import sys
 
-from app.buscar import PESOS
-from app.confirmar import confirmar
-from app.db import SinBaseDeDatos, conexion
+from app.catalogo.buscar import PESOS
+from app.facturas.confirmar import confirmar
+from app.base.db import SinBaseDeDatos, conexion
 from scripts import db as base
 from scripts.catalogo import Abortar, cargar
 from scripts.perturbaciones import PERTURBACIONES

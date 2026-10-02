@@ -36,7 +36,7 @@ from pathlib import Path
 from nucleo.esquema import CAMPOS_ITEM
 from nucleo.texto import clave
 
-from app.db import SinBaseDeDatos, conexion
+from app.base.db import SinBaseDeDatos, conexion
 
 # La consola de Windows es cp1252 y los mensajes de error de Postgres vienen en
 # el locale del servidor: un "la autentificación falló" con acentos hace que el

@@ -10,7 +10,7 @@ import json
 
 from scripts import alias as al
 from scripts.consultas import cargar as cargar_consultas
-from app.normalizar import normalizar
+from app.catalogo.normalizar import normalizar
 
 
 def _crudo(*productos: dict) -> str:

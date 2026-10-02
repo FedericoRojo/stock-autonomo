@@ -37,8 +37,8 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from app.enriquecer import EJEMPLOS, EXTRA, MODELO_ENRIQUECER, REGLAS, UNIDADES, enriquecer, nulo
-from app.entorno import DIR_DATOS
+from app.facturas.enriquecer import EJEMPLOS, EXTRA, MODELO_ENRIQUECER, REGLAS, UNIDADES, enriquecer, nulo
+from app.base.entorno import DIR_DATOS
 from api import extraer_json, get_client
 from nucleo.texto import clave
 

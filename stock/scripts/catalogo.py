@@ -55,8 +55,8 @@ from pathlib import Path
 from nucleo.ground_truth import desde_ground_truth
 from nucleo.texto import clave
 
-from app import catalogo
-from app.db import SinBaseDeDatos, conexion
+from app.catalogo import catalogo
+from app.base.db import SinBaseDeDatos, conexion
 
 # Mismo motivo que en `scripts/db.py`: la consola de Windows es cp1252 y las
 # descripciones traen `Nº` y acentos.

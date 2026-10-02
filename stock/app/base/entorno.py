@@ -26,7 +26,7 @@ from pathlib import Path
 __all__ = ["RAIZ", "DIR_DATOS", "DIR_SUBIDAS", "DIR_FACTURAS", "CORS_ORIGENES",
            "TOPE_BYTES", "DATABASE_URL"]
 
-RAIZ = Path(__file__).resolve().parent.parent
+RAIZ = Path(__file__).resolve().parents[2]   # app/base/ → stock/
 RUTA_ENV = RAIZ / ".env"
 
 

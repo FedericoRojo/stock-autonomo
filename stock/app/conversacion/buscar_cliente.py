@@ -1,6 +1,6 @@
 """buscar_cliente.py — un pedido de cliente → los productos que pueden ser.
 
-    from app.buscar_cliente import buscar_pedido
+    from app.conversacion.buscar_cliente import buscar_pedido
     buscar_pedido({"texto": "algo para alumbrar"}, k=20)
 
 Etapa 1.4 del plan de búsqueda conversacional. Es la búsqueda para lo que
@@ -31,10 +31,10 @@ tenemos" con un umbral es trabajo de etapas posteriores, y esta trae el dato.
 
 from __future__ import annotations
 
-from .buscar import combinar, filas_crudas
-from .db import transaccion
+from ..base.db import transaccion
+from ..catalogo.buscar import combinar, filas_crudas
+from ..catalogo.normalizar import normalizar, numeros
 from .embeddings import MODELO_EMBEDDINGS, embeber, literal
-from .normalizar import normalizar, numeros
 
 __all__ = ["K_RRF", "N_VECTORIAL", "MODOS", "fusionar", "buscar_pedido"]
 

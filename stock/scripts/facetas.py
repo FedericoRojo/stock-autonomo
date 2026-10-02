@@ -48,9 +48,9 @@ import json
 import statistics
 import sys
 
-from app.db import SinBaseDeDatos, conexion
-from app.facetas import de_columnas, facetas, separacion, sin_separar
-from app.normalizar import normalizar
+from app.base.db import SinBaseDeDatos, conexion
+from app.conversacion.facetas import de_columnas, facetas, separacion, sin_separar
+from app.catalogo.normalizar import normalizar
 from scripts.catalogo import DIR_IMAGENES
 from scripts.evaluar import cargar_anotacion, eje, grupos
 
@@ -201,7 +201,7 @@ def _mejor(facs: list[dict]) -> tuple[str | None, float, float]:
 
 
 def correr_consultas(detalle: bool) -> int:
-    from app.buscar_cliente import buscar_pedido
+    from app.conversacion.buscar_cliente import buscar_pedido
 
     consultas = json.loads(RUTA_CONSULTAS.read_text(encoding="utf-8"))
     print(f"{'consulta':<18} {'n':>2}  {'columnas: faceta, quedan, sin valor':<38} "

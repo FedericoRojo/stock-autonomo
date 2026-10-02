@@ -14,8 +14,8 @@ from __future__ import annotations
 import argparse
 import sys
 
-from app.buscar import PESOS, buscar
-from app.db import SinBaseDeDatos
+from app.catalogo.buscar import PESOS, buscar
+from app.base.db import SinBaseDeDatos
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")

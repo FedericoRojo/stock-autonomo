@@ -39,14 +39,14 @@ import os
 import sys
 
 # `.entorno` antes que `api`, por el mismo motivo que en `app/enriquecer.py`.
-from app.entorno import DIR_DATOS  # noqa: I001
+from app.base.entorno import DIR_DATOS  # noqa: I001
 
 from api import extraer_json
 from nucleo.texto import clave
 
-from app.enriquecer import MODELO_ENRIQUECER, nulo, partir
-from app.llm import pedir_json
-from app.normalizar import normalizar
+from app.facturas.enriquecer import MODELO_ENRIQUECER, nulo, partir
+from app.base.llm import pedir_json
+from app.catalogo.normalizar import normalizar
 from scripts.catalogo import DIR_IMAGENES
 
 if hasattr(sys.stdout, "reconfigure"):

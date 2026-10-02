@@ -63,7 +63,7 @@ from __future__ import annotations
 from collections import Counter
 from decimal import Decimal
 
-from .db import transaccion
+from ..base.db import transaccion
 from .normalizar import normalizar, numeros
 
 __all__ = ["PESOS", "PISO_FTS", "UMBRAL_TRGM", "buscar", "combinar",

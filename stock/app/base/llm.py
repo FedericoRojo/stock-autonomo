@@ -1,6 +1,6 @@
 """llm.py — una llamada a un LLM de NVIDIA que devuelve JSON, con caché y reintentos.
 
-    from app.llm import pedir_json
+    from app.base.llm import pedir_json
     sobre = pedir_json(mensajes, esquema, "pedidos", modelo, DIR_CRUDO, firma)
     sobre["crudo"]   # el texto que devolvió el modelo, o None si falló
 

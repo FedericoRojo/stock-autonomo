@@ -1,6 +1,6 @@
 """facetas.py — los candidatos de una consulta → en qué difieren.
 
-    from app.facetas import facetas, de_columnas, separacion
+    from app.conversacion.facetas import facetas, de_columnas, separacion
     r = facetas(productos)            # productos: filas de `producto` (ver abajo)
     r["facetas"]  # → [{"nombre": "figura", "valores": {99: "margarita", 103: None, ...}}, ...]
 
@@ -37,11 +37,11 @@ import json
 import os
 from itertools import combinations
 
-from .entorno import DIR_DATOS  # noqa: I001
+from ..base.entorno import DIR_DATOS  # noqa: I001
 
 from api import extraer_json
 
-from .llm import MODELO_ENRIQUECER, nulo, pedir_json
+from ..base.llm import MODELO_ENRIQUECER, nulo, pedir_json
 
 __all__ = ["MODELO_FACETAS", "MAX_FACETAS", "COLUMNAS", "SISTEMA", "EJEMPLO",
            "entrada", "validar", "facetas", "de_columnas", "separacion",

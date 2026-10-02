@@ -16,8 +16,8 @@ import argparse
 import json
 import sys
 
-from app.enriquecer import LOTE, MODELO_ENRIQUECER, enriquecer_factura
-from app.entorno import DIR_FACTURAS
+from app.facturas.enriquecer import LOTE, MODELO_ENRIQUECER, enriquecer_factura
+from app.base.entorno import DIR_FACTURAS
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")

@@ -9,7 +9,7 @@ import json
 
 import pytest
 
-from app.facetas import (EJEMPLO, MAX_FACETAS, de_columnas, entrada, separacion,
+from app.conversacion.facetas import (EJEMPLO, MAX_FACETAS, de_columnas, entrada, separacion,
                          sin_separar, validar)
 from scripts.facetas import RUTA_CONSULTAS, RUTA_FAMILIAS, puntuar
 

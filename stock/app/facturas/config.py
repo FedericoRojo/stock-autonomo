@@ -26,7 +26,7 @@ from __future__ import annotations
 
 import os
 
-from .entorno import DIR_DATOS
+from ..base.entorno import DIR_DATOS
 
 __all__ = ["MODELO_FACTURA", "extraer_factura"]
 

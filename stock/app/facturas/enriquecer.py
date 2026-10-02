@@ -1,6 +1,6 @@
 """enriquecer.py — tipo, marca, color y unidad de cada renglón de una factura.
 
-    from app.enriquecer import enriquecer, enriquecer_factura
+    from app.facturas.enriquecer import enriquecer, enriquecer_factura
     enriquecer(["ADHESIVO EN BARRA VOLIBARRA X 40 GRS."], lote=10)
     enriquecer_factura("20260923-161623-3f0fd3")   # → data/enriquecido/<id>.json
 
@@ -66,12 +66,12 @@ from pathlib import Path
 # `.entorno` ANTES que `api`: los dos vuelcan un `.env` sin pisar lo ya
 # seteado, y el de stock tiene que ganar. Importa ahora que el server también
 # carga este módulo.
-from .entorno import DIR_DATOS  # noqa: I001
+from ..base.entorno import DIR_DATOS  # noqa: I001
 
 from api import extraer_json, get_client
 from nucleo.texto import clave
 
-from .llm import EXTRA, MODELO_ENRIQUECER, NULOS, nulo
+from ..base.llm import EXTRA, MODELO_ENRIQUECER, NULOS, nulo
 from .subidas import leer_extraccion
 
 __all__ = ["MODELO_ENRIQUECER", "EXTRA", "DIR_ENRIQUECIDO", "REGLAS", "EJEMPLOS",

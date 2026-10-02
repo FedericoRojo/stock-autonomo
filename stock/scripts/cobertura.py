@@ -27,7 +27,7 @@ from __future__ import annotations
 import sys
 from collections import defaultdict
 
-from app.db import SinBaseDeDatos, conexion
+from app.base.db import SinBaseDeDatos, conexion
 from scripts.evaluar import cargar_anotacion, cargar_rubros, eje, grupos
 
 if hasattr(sys.stdout, "reconfigure"):

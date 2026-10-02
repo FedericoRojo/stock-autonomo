@@ -13,7 +13,7 @@ import sys
 
 import pytest
 
-from app import enriquecer as enr
+from app.facturas import enriquecer as enr
 
 
 def _crudo(*renglones: dict) -> str:
@@ -291,5 +291,5 @@ def test_sin_propuesta_no_hay_sugerencia():
 
 def test_importar_no_carga_el_sdk():
     # En un proceso aparte: en este, otro test o plugin podría haberlo cargado.
-    codigo = "import sys, app.enriquecer; sys.exit('openai' in sys.modules)"
+    codigo = "import sys, app.facturas.enriquecer; sys.exit('openai' in sys.modules)"
     assert subprocess.run([sys.executable, "-c", codigo]).returncode == 0

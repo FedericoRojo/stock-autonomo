@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from app.normalizar import normalizar, numeros
+from app.catalogo.normalizar import normalizar, numeros
 
 
 # ---------------------------------------------------------------------------

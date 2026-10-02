@@ -19,9 +19,9 @@ import psycopg
 import pytest
 from psycopg.rows import dict_row
 
-from app.buscar import buscar
-from app.confirmar import ConfirmacionInvalida, YaConfirmada, confirmar
-from app.entorno import DATABASE_URL
+from app.catalogo.buscar import buscar
+from app.facturas.confirmar import ConfirmacionInvalida, YaConfirmada, confirmar
+from app.base.entorno import DATABASE_URL
 
 
 # ---------------------------------------------------------------------------

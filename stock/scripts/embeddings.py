@@ -17,8 +17,8 @@ from __future__ import annotations
 
 import sys
 
-from app.db import SinBaseDeDatos, conexion
-from app.embeddings import MODELO_EMBEDDINGS, embeber, literal, texto_producto
+from app.base.db import SinBaseDeDatos, conexion
+from app.conversacion.embeddings import MODELO_EMBEDDINGS, embeber, literal, texto_producto
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")

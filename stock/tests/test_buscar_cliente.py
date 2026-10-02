@@ -9,9 +9,9 @@ import json
 
 import pytest
 
-from app.buscar_cliente import K_RRF, fusionar
-from app.embeddings import literal, texto_producto
-from app.interpretar import EJEMPLOS, validar
+from app.conversacion.buscar_cliente import K_RRF, fusionar
+from app.conversacion.embeddings import literal, texto_producto
+from app.conversacion.interpretar import EJEMPLOS, validar
 from scripts.consultas import cargar as cargar_consultas
 
 

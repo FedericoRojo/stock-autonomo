@@ -33,7 +33,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import NamedTuple, Sequence
 
-from .entorno import DIR_FACTURAS, DIR_SUBIDAS, TOPE_BYTES
+from ..base.entorno import DIR_FACTURAS, DIR_SUBIDAS, TOPE_BYTES
 
 __all__ = ["HojaEntrante", "SubidaInvalida", "guardar", "guardar_extraccion",
            "leer_extraccion", "leer_meta", "nuevo_id"]
