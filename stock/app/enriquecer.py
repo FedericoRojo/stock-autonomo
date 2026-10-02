@@ -10,6 +10,8 @@ El modelo es Gemma 4 31B (`google/gemma-4-31b-it`) por la API de NVIDIA, con
 la misma `NVIDIA_API_KEY` y el mismo `api.get_client` que el pipeline; en la
 prueba de `scripts/atributos.py` fue el que acertó 13/15 productos.
 `MODELO_ENRIQUECER` en el entorno cambia a otro modelo del mismo catálogo.
+La constante, `EXTRA` y `nulo` viven en `llm.py`, porque los comparte todo el
+que llama a un modelo; acá se importan y se re-exportan.
 
 En el flujo
 ----------
@@ -57,7 +59,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 import time
 from datetime import datetime
 from pathlib import Path
@@ -70,6 +71,7 @@ from .entorno import DIR_DATOS  # noqa: I001
 from api import extraer_json, get_client
 from nucleo.texto import clave
 
+from .llm import EXTRA, MODELO_ENRIQUECER, NULOS, nulo
 from .subidas import leer_extraccion
 
 __all__ = ["MODELO_ENRIQUECER", "EXTRA", "DIR_ENRIQUECIDO", "REGLAS", "EJEMPLOS",
@@ -78,7 +80,6 @@ __all__ = ["MODELO_ENRIQUECER", "EXTRA", "DIR_ENRIQUECIDO", "REGLAS", "EJEMPLOS"
            "a_atributos", "UNIDADES_CONTABLES", "sugerir_factor",
            "avisos_atributos"]
 
-MODELO_ENRIQUECER = os.environ.get("MODELO_ENRIQUECER", "google/gemma-4-31b-it")
 DIR_ENRIQUECIDO = DIR_DATOS / "enriquecido"
 DIR_CRUDO = DIR_ENRIQUECIDO / "crudo"
 LOTE = 10
@@ -169,8 +170,6 @@ def _mensajes(renglones: list[dict]) -> list[dict]:
 # Normalización y validación (puras: sin red, sin SDK)
 # --------------------------------------------------------------------------
 
-NULOS = {"", "null", "none", "n/a", "na", "ninguno", "ninguna", "sin marca", "-"}
-
 UNIDADES = {
     "ml": "ml", "mililitros": "ml", "cc": "cc", "cm3": "cc",
     "g": "g", "gr": "g", "grs": "g", "gramos": "g", "kg": "kg", "l": "l", "lt": "l",
@@ -178,10 +177,6 @@ UNIDADES = {
     "hojas": "hojas", "hoja": "hojas", "hjs": "hojas", "hj": "hojas",
     "u": "u", "un": "u", "uni": "u", "unid": "u", "unidad": "u", "unidades": "u",
 }
-
-
-def nulo(v) -> bool:
-    return v is None or (isinstance(v, str) and v.strip().lower() in NULOS)
 
 
 def _texto(v, minusculas: bool) -> str | None:
@@ -266,16 +261,6 @@ class _FalloAPI(Exception):
     def __init__(self, codigo: int | None, mensaje: str):
         super().__init__(mensaje)
         self.codigo = codigo
-
-
-# Lo propio de cada modelo. Nemotron razona en texto plano ANTES del JSON: sin
-# apagarlo gastó los 1024 tokens pensando y no llegó a contestar. GLM razona
-# aparte (`reasoning_content`) pero contra el mismo `max_tokens`: con el
-# razonamiento prendido cortó los lotes vacíos o a la mitad, y un renglón
-# suelto tardó 55 s contra 8 s apagado.
-_SIN_RAZONAR = {"chat_template_kwargs": {"enable_thinking": False}}
-EXTRA = {"nvidia/nemotron-3.5-lightning-30b-a3b": _SIN_RAZONAR,
-         "z-ai/glm-5.3-flash": _SIN_RAZONAR}
 
 
 def _llamar(renglones: list[dict], modelo: str) -> tuple[str | None, dict | None]:

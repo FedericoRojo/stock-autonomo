@@ -41,8 +41,7 @@ from .entorno import DIR_DATOS  # noqa: I001
 
 from api import extraer_json
 
-from .enriquecer import MODELO_ENRIQUECER, nulo
-from .llm import pedir_json
+from .llm import MODELO_ENRIQUECER, nulo, pedir_json
 
 __all__ = ["MODELO_FACETAS", "MAX_FACETAS", "COLUMNAS", "SISTEMA", "EJEMPLO",
            "entrada", "validar", "facetas", "de_columnas", "separacion",

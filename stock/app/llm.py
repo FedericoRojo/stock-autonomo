@@ -13,12 +13,19 @@ La respuesta CRUDA queda en `dir_crudo`, con la `firma` en la clave: quien llama
 pone en la firma todo lo que cambia la respuesta (prompt, ejemplos, entrada), y
 un prompt nuevo nunca reusa una respuesta vieja. Reintenta 429, 5xx y timeouts
 con espera creciente; un 4xx es un pedido mal armado y no se reintenta.
+
+Acá vive también lo que comparten todos los que llaman a un LLM: el modelo por
+defecto (`MODELO_ENRIQUECER`, que `interpretar` y `facetas` toman como default
+propio), lo propio de cada modelo (`EXTRA`) y qué cuenta como respuesta vacía
+(`nulo`). Vivían en `enriquecer.py`, que fue el primero en llamar al modelo, y
+eso hacía que este módulo —y la búsqueda conversacional— dependieran de él.
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
+import os
 import time
 from datetime import datetime
 from pathlib import Path
@@ -27,9 +34,27 @@ from .entorno import DIR_DATOS  # noqa: F401,I001  (el .env antes que `api`)
 
 from api import get_client
 
-from .enriquecer import EXTRA
+__all__ = ["MODELO_ENRIQUECER", "EXTRA", "NULOS", "nulo", "pedir_json"]
 
-__all__ = ["pedir_json"]
+# El modelo por defecto. La variable conserva el nombre con el que nació
+# (`enriquecer.py` fue el primero en usarla) para no romper ningún `.env`.
+MODELO_ENRIQUECER = os.environ.get("MODELO_ENRIQUECER", "google/gemma-4-31b-it")
+
+# Lo propio de cada modelo. Nemotron razona en texto plano ANTES del JSON: sin
+# apagarlo gastó los 1024 tokens pensando y no llegó a contestar. GLM razona
+# aparte (`reasoning_content`) pero contra el mismo `max_tokens`: con el
+# razonamiento prendido cortó los lotes vacíos o a la mitad, y un renglón
+# suelto tardó 55 s contra 8 s apagado.
+_SIN_RAZONAR = {"chat_template_kwargs": {"enable_thinking": False}}
+EXTRA = {"nvidia/nemotron-3.5-lightning-30b-a3b": _SIN_RAZONAR,
+         "z-ai/glm-5.3-flash": _SIN_RAZONAR}
+
+# Lo que un modelo devuelve cuando quiere decir "no hay".
+NULOS = {"", "null", "none", "n/a", "na", "ninguno", "ninguna", "sin marca", "-"}
+
+
+def nulo(v) -> bool:
+    return v is None or (isinstance(v, str) and v.strip().lower() in NULOS)
 
 
 def _ruta(dir_crudo: Path, firma: list, modelo: str) -> Path:
