@@ -88,19 +88,38 @@ CREATE TABLE producto (
   -- match por haber perdido el último número. Tampoco es puerta de candidatos:
   -- compartir un número común (`1 MM`, `X 5`) traía productos sin relación.
   --
-  -- Reemplaza a `presentacion_valor/unidad`, que se sacaron: extraer la
-  -- presentación exigía una regex por formato y no generalizaba.
+  -- Reemplazó a `presentacion_valor/unidad`, que se sacaron porque extraerla
+  -- exigía una regex por formato. La presentación volvió como `contenido_*`
+  -- (abajo), pero de otra fuente: el LLM de `app/enriquecer.py` y la
+  -- confirmación de un humano, no una regex.
   numeros             numeric[] NOT NULL DEFAULT '{}',
 
-  -- Enriquecimiento. NULL hasta que corran el gazetteer de marcas y la pasada
-  -- de LLM que asigna categoría y alias. Que sean nullable es el punto: un
-  -- producto ya es buscable con `nombre_norm` + trigramas, así que nada de esto
-  -- bloquea, y para la cola larga puede no llenarse nunca.
+  -- Atributos. Los propone `app/enriquecer.py` (Gemma) por renglón al subir la
+  -- factura, y se escriben acá cuando el usuario confirma un producto NUEVO,
+  -- tal como los dejó en la pantalla. Elegir un producto existente no los
+  -- toca: el producto se queda con los que ya tenía. Nullable a propósito:
+  -- el enriquecimiento puede fallar, y un producto es buscable sin ellos.
+  --
+  -- Hoy NO entran a `buscar()`: el ranking es el mismo con o sin atributos.
+  tipo                text,                -- "cinta de regalo": qué es, sin marca ni medidas
   marca               text,
+  color               text,
+  -- El contenido por envase: 50 m, 250 g, 100 hojas, 12 u. NO se llama
+  -- `unidad` porque esa ya es la unidad de venta del renglón (`CAMPOS_ITEM`).
+  -- La lista de unidades válidas es `UNIDADES_VALIDAS` de `app/enriquecer.py`,
+  -- y la valida `esquemas.Contenido`, no un CHECK: una sola definición.
+  contenido_valor     numeric,
+  contenido_unidad    text,
+  -- Quién los escribió: 'confirmacion' (un humano en la pantalla), 'seed'
+  -- (`imagenes/atributos_catalogo.json`, revisado a mano), o NULL si no hay.
+  atributos_origen    text,
+
   categoria           text,                -- de taxonomía CERRADA, no inventada
   alias_texto         text[] NOT NULL DEFAULT '{}',  -- "birome", "plasticola"
   texto_busqueda      text,                -- nombre + marca + alias, concatenado
 
+  -- En unidades de venta. Cada renglón confirmado suma `cantidad × factor`
+  -- (ver `alias.factor`); lo que ya estaba no se recalcula nunca.
   stock               numeric NOT NULL DEFAULT 0,
   creado              timestamptz NOT NULL DEFAULT now(),
   actualizado         timestamptz NOT NULL DEFAULT now(),
@@ -114,7 +133,22 @@ CREATE TABLE producto (
   -- todo producto recién creado: la búsqueda funciona desde el minuto cero y
   -- mejora sola cuando el enriquecimiento llena la otra columna.
   fts tsvector GENERATED ALWAYS AS
-      (to_tsvector('spanish', coalesce(texto_busqueda, nombre_norm))) STORED
+      (to_tsvector('spanish', coalesce(texto_busqueda, nombre_norm))) STORED,
+
+  -- El embedding del producto (etapa 1 de la búsqueda conversacional): lo que
+  -- encuentra "algo para alumbrar" → linterna sin compartir palabras. Lo
+  -- escribe `scripts/embeddings.py` con `app/embeddings.py`, sobre nombre +
+  -- tipo + marca + alias. NULL en todo producto recién creado hasta correrlo.
+  --
+  -- `vector` SIN dimensión a propósito: la dimensión es del modelo, y fijarla
+  -- ataría el esquema a uno. `embedding_modelo` dice cuál lo calculó, porque
+  -- comparar un vector de consulta contra uno de producto de OTRO modelo da
+  -- un número sin sentido y ningún error: la búsqueda filtra por esta columna.
+  -- Sin índice: con 2.000 productos o menos, recorrerlos todos alcanza.
+  embedding           vector,
+  embedding_modelo    text,
+
+  CHECK ((contenido_valor IS NULL) = (contenido_unidad IS NULL))
 );
 
 -- Trigramas: tolera los typos de lectura (`ADRESIVO` por `ADHESIVO`) y los
@@ -130,10 +164,7 @@ CREATE INDEX producto_categoria ON producto (categoria);
 -- `numeros` no lleva índice: `buscar()` ya no busca por él, sólo lo lee de
 -- las filas que trajo el texto.
 
--- La columna `embedding vector(N)` NO se crea todavía: N depende del modelo de
--- embeddings, que se elige cuando se llegue a la búsqueda híbrida. La extensión
--- ya está instalada, así que agregarla va a ser un ALTER y no un cambio de
--- imagen de Docker.
+-- `embedding` no lleva índice (ver su comentario, arriba).
 
 
 -- ---------------------------------------------------------------------------
@@ -162,6 +193,20 @@ CREATE TABLE alias (
   -- dos está cargando realmente los matches, que es un dato que hoy no tenemos.
   campo        text    NOT NULL,
   origen       text    NOT NULL,   -- 'confirmacion' | 'seed'
+
+  -- Cuántas unidades de stock trae UNA unidad facturada con este código:
+  -- `FOLIO LUMA A4 X 100 UND` × 3, si el local vende el folio suelto, entran
+  -- 300. Vive acá y no en `producto` porque depende de cómo factura cada
+  -- proveedor: el mismo folio puede venir de a 100 de uno y suelto de otro.
+  --
+  -- No es `producto.contenido_*`, aunque a veces coincida. El contenido
+  -- describe el envase (`CUADERNO X 48 HJS` son 48 hojas) y no entra en
+  -- ninguna cuenta; el factor es una decisión del local sobre cómo vende, y
+  -- el texto no la trae. Por eso lo confirma un humano y se aprende como el
+  -- alias: la primera vez a mano, las siguientes ya viene.
+  --
+  -- Entero: una unidad facturada no se vende en fracciones.
+  factor       integer NOT NULL DEFAULT 1 CHECK (factor >= 1),
   creado       timestamptz NOT NULL DEFAULT now(),
 
   -- La PK ES el índice del lookup. No hace falta ninguno más.
@@ -209,6 +254,19 @@ CREATE TABLE renglon_factura (
   -- A qué producto resolvió. NULL mientras no esté confirmado.
   producto_id  integer REFERENCES producto(id),
   confirmado   timestamptz,
+
+  -- El factor con el que ESTE renglón entró al stock: sumó
+  -- `cantidad × factor`. Se copia y no se lee del alias porque el alias puede
+  -- cambiar después (el proveedor cambió el envase), y eso no reescribe lo que
+  -- ya entró. `cantidad` queda como estaba impresa, así sigue cerrando contra
+  -- `importe`. 1 en los descartados: no sumaron nada.
+  factor       integer NOT NULL DEFAULT 1 CHECK (factor >= 1),
+
+  -- Lo que el LLM propuso como atributos para ESTA fila
+  -- ({tipo, marca, color, contenido}), NULL si no hubo propuesta. Mismo
+  -- principio que `busqueda`: contra los atributos que quedaron en `producto`,
+  -- es lo propuesto contra lo confirmado, y mide al enriquecimiento en uso real.
+  atributos_propuestos jsonb,
 
   -- Una factura no puede tener dos veces la misma fila. Es lo que hace que
   -- reenviar una confirmación sea idempotente en vez de duplicar el stock.

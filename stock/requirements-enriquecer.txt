@@ -1,9 +1,0 @@
-# El enriquecimiento (`app/enriquecer.py`): tipo, marca, color y unidad por
-# renglón, con Gemma por la Gemini API. Aparte de requirements.txt porque nada
-# del servidor lo usa todavía: sin esto, stock arranca y funciona igual.
-#
-#     pip install -r requirements-enriquecer.txt
-#
-# Pide además GEMINI_API_KEY en el .env (ver .env.example).
-
-google-genai

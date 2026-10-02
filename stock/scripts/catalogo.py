@@ -2,6 +2,7 @@
 
     python -m scripts.catalogo             lee ../imagenes, escribe producto y alias
     python -m scripts.catalogo <carpeta>   otra carpeta con la misma estructura
+    python -m scripts.catalogo --sin-alias sin los alias de cliente (ablación)
 
 Aparte de `scripts.db reset`, a propósito. `reset` deja la base en el estado
 conocido del que arranca cada medición, y para el banco que mide la curva de
@@ -27,6 +28,13 @@ escribe:
              string dos veces.
 
 `renglon_factura` queda vacía: la escribe `confirmar()`, no el seed.
+
+Los atributos (tipo, marca, color, contenido) salen de
+`imagenes/atributos_catalogo.json`, anotado a mano con las mismas reglas que
+el prompt de `app/enriquecer.py` y revisado antes de entrar. Se buscan por la
+descripción exacta y se guardan con `atributos_origen='seed'`. Sin el archivo,
+o sin una entrada, el producto se siembra igual, sin atributos: el seed no
+llama a ningún modelo y sigue corriendo sin red.
 
 Pasa por `desde_ground_truth()` de `nucleo/ground_truth.py` y no por el JSON
 crudo: cada factura usa sus propios nombres de campo (`producto`, `articulo`,
@@ -94,14 +102,48 @@ def cargar(carpeta: Path = DIR_IMAGENES) -> list[tuple[str, dict, list[dict]]]:
     return salida
 
 
-def sembrar(carpeta: Path = DIR_IMAGENES) -> tuple[int, int]:
-    """Siembra el catálogo. Devuelve (productos, aliases) escritos."""
+def atributos(carpeta: Path = DIR_IMAGENES) -> dict[str, dict]:
+    """`descripcion → {tipo, marca, color, contenido}` de `atributos_catalogo.json`.
+
+    Vacío si el archivo no está. `dudoso` y `nota` son para quien lo revisa y
+    no entran a la base.
+    """
+    ruta = carpeta / "atributos_catalogo.json"
+    if not ruta.is_file():
+        print(f"aviso: no está {ruta.name}; el catálogo se siembra sin atributos")
+        return {}
+    return {e["descripcion"]: {k: e.get(k) for k in ("tipo", "marca", "color", "contenido")}
+            for e in json.loads(ruta.read_text(encoding="utf-8"))}
+
+
+def alias_texto(carpeta: Path = DIR_IMAGENES) -> dict[str, list[str]]:
+    """`nombre → [alias coloquiales]` de `alias_catalogo.json` (etapa 1.1).
+
+    Lo propone `scripts/alias.py` y se revisa a mano. Vacío si el archivo no
+    está: el catálogo se siembra igual, sin alias, como con los atributos.
+    """
+    ruta = carpeta / "alias_catalogo.json"
+    if not ruta.is_file():
+        print(f"aviso: no está {ruta.name}; el catálogo se siembra sin alias de cliente")
+        return {}
+    return {e["nombre"]: e.get("alias") or []
+            for e in json.loads(ruta.read_text(encoding="utf-8"))}
+
+
+def sembrar(carpeta: Path = DIR_IMAGENES, con_alias: bool = True) -> tuple[int, int]:
+    """Siembra el catálogo. Devuelve (productos, aliases) escritos.
+
+    `con_alias=False` deja `alias_texto` y `texto_busqueda` vacíos aunque esté
+    `alias_catalogo.json`: es la mitad "sin alias" de la ablación de la etapa 1.
+    """
     with conexion() as cx:
         n = cx.execute("SELECT count(*) AS n FROM producto").fetchone()["n"]
     if n:
         raise Abortar(f"el catálogo ya tiene {n} productos. "
                       f"`python -m scripts.db reset` primero")
 
+    coloquiales = alias_texto(carpeta) if con_alias else {}
+    anotados = atributos(carpeta)
     total_p = total_a = 0
     for factura, prov, items in cargar(carpeta):
         ruta = Path(f"{factura}.json")   # sólo para los mensajes
@@ -109,8 +151,13 @@ def sembrar(carpeta: Path = DIR_IMAGENES) -> tuple[int, int]:
         for i, it in enumerate(items):
             if not it["descripcion"]:
                 raise Abortar(f"{ruta.name} fila {i}: renglón sin descripción")
-            prod = catalogo.crear_producto(it["descripcion"])
+            attrs = anotados.get(it["descripcion"])
+            if anotados and attrs is None:
+                print(f"  {ruta.name} fila {i}: sin atributos anotados")
+            prod = catalogo.crear_producto(it["descripcion"], attrs, origen="seed")
             productos += 1
+            if it["descripcion"] in coloquiales:
+                catalogo.fijar_alias_texto(prod["id"], coloquiales[it["descripcion"]])
 
             codigo, cod_prov = it["codigo"], it["codigo_proveedor"]
             if codigo:
@@ -136,11 +183,13 @@ def sembrar(carpeta: Path = DIR_IMAGENES) -> tuple[int, int]:
 
 
 def main(argv: list[str]) -> int:
+    con_alias = "--sin-alias" not in argv
+    argv = [a for a in argv if a != "--sin-alias"]
     if len(argv) > 1:
-        print("uso: python -m scripts.catalogo [carpeta]")
+        print("uso: python -m scripts.catalogo [--sin-alias] [carpeta]")
         return 2
     try:
-        sembrar(Path(argv[0]) if argv else DIR_IMAGENES)
+        sembrar(Path(argv[0]) if argv else DIR_IMAGENES, con_alias)
     except (SinBaseDeDatos, Abortar) as e:
         print(f"error: {e}")
         return 1

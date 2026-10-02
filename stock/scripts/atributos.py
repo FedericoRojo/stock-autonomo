@@ -1,28 +1,30 @@
 """atributos.py — ¿qué tan bien saca un modelo tipo, marca, color y unidad?
 
     python -m scripts.atributos                                 NVIDIA, del caché
-    python -m scripts.atributos --proveedor gemini --lote 1 --lote 5 --lote 10
-    python -m scripts.atributos --proveedor nvidia --proveedor gemini --lote 10
+    python -m scripts.atributos --modo modulo --lote 1 --lote 5 --lote 10
+    python -m scripts.atributos --modo nvidia --modo modulo --lote 10
     python -m scripts.atributos --refrescar                     vuelve a llamar (CUESTA)
+    python -m scripts.atributos --modo modulo --lote 10 \n        --verdad scripts/verdad/20260923-104604-22f6a8.json     otra verdad
 
 Es la medición de `app/enriquecer.py`: entra la `descripcion` tal cual la
 devolvió el pipeline B —con sus truncamientos— y se compara lo que sale contra
-`atributos_verdad.json`, al lado. Cada campo de la verdad es una LISTA de
-valores aceptados (o `null` si el dato no está en el texto), porque hay casos
-legítimamente ambiguos —cuerpo gris con tinta azul, pack de 12 potes de 8 cc—
-y castigar una lectura razonable mediría el criterio del anotador, no el modelo.
+`atributos_verdad.json`, al lado, o contra la que se pase con `--verdad` (las
+de facturas enteras viven en `scripts/verdad/<id>.json`). Cada campo de la
+verdad es una LISTA de valores aceptados (o `null` si el dato no está en el
+texto), porque hay casos legítimamente ambiguos —cuerpo gris con tinta azul,
+pack de 12 potes de 8 cc— y castigar una lectura razonable mediría el criterio
+del anotador, no el modelo.
 
-Dos proveedores, cada uno con su caché crudo:
+Dos modos, los dos por la API de NVIDIA y cada uno con su caché crudo:
 
-    nvidia   un renglón por llamada, por la API de NVIDIA. Es la primera
-             corrida (nemotron contra gemma-4-31b); su caché está en
-             `data/atributos/<modelo>/NN.json`.
-    gemini   `app.enriquecer.enriquecer` tal cual, con el `--lote` que se pida.
+    nvidia   un renglón por llamada. Es la primera corrida (nemotron contra
+             gemma-4-31b); su caché está en `data/atributos/<modelo>/NN.json`.
+    modulo   `app.enriquecer.enriquecer` tal cual, con el `--lote` que se pida.
              Su caché es el del módulo, `data/enriquecido/crudo/`. Así lo que
              se mide es exactamente lo que corre, no una copia.
 
 Las reglas y los ejemplos del prompt vienen de `app.enriquecer` en los dos
-casos: lo único propio de NVIDIA es el encuadre de un solo renglón.
+casos: lo único propio del modo `nvidia` es el encuadre de un solo renglón.
 """
 
 from __future__ import annotations
@@ -35,7 +37,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from app.enriquecer import EJEMPLOS, MODELO_ENRIQUECER, REGLAS, UNIDADES, enriquecer, nulo
+from app.enriquecer import EJEMPLOS, EXTRA, MODELO_ENRIQUECER, REGLAS, UNIDADES, enriquecer, nulo
 from app.entorno import DIR_DATOS
 from api import extraer_json, get_client
 from nucleo.texto import clave
@@ -91,8 +93,10 @@ def mensajes(descripcion: str) -> list[dict]:
     return msgs
 
 
-def ruta_cache(modelo: str, i: int) -> Path:
-    return DIR_CACHE / modelo.replace("/", "_") / f"{i:02d}.json"
+def ruta_cache(modelo: str, i: int, grupo: str = "") -> Path:
+    """El caché va por posición en la verdad, así que otra verdad necesita su
+    propia carpeta (`grupo`): si no, su renglón 3 leería el 3 de la otra."""
+    return DIR_CACHE / modelo.replace("/", "_") / grupo / f"{i:02d}.json"
 
 
 # Salida estructurada con el esquema de arriba. En NVIDIA `nvext.guided_json`
@@ -100,13 +104,7 @@ def ruta_cache(modelo: str, i: int) -> Path:
 FORMATO = {"type": "json_schema",
            "json_schema": {"name": "atributos", "schema": ESQUEMA, "strict": True}}
 
-# Lo propio de cada modelo. Nemotron razona en texto plano ANTES del JSON: sin
-# apagarlo gastó los 1024 tokens pensando y no llegó a contestar.
-EXTRA = {"nvidia/nemotron-3.5-lightning-30b-a3b":
-         {"chat_template_kwargs": {"enable_thinking": False}}}
-
-
-def pedir(modelo: str, i: int, descripcion: str, reintentos: int = 2) -> dict:
+def pedir(modelo: str, i: int, descripcion: str, grupo: str = "", reintentos: int = 2) -> dict:
     """Una llamada, guardada cruda. Reintenta timeouts y 5xx, no los 4xx."""
     cliente = get_client().with_options(timeout=150, max_retries=0)
     error = None
@@ -127,19 +125,19 @@ def pedir(modelo: str, i: int, descripcion: str, reintentos: int = 2) -> dict:
             "crudo": r.choices[0].message.content,
             "tokens": r.usage.model_dump() if r.usage else None,
         }
-        ruta = ruta_cache(modelo, i)
+        ruta = ruta_cache(modelo, i, grupo)
         ruta.parent.mkdir(parents=True, exist_ok=True)
         ruta.write_text(json.dumps(sobre, ensure_ascii=False, indent=1), encoding="utf-8")
         return sobre
     return {"modelo": modelo, "descripcion": descripcion, "error": error, "intentos": intento}
 
 
-def correr_nvidia(modelo: str, verdad: list[dict], refrescar: bool) -> dict:
+def correr_nvidia(modelo: str, verdad: list[dict], refrescar: bool, grupo: str = "") -> dict:
     def uno(i: int) -> dict:
-        ruta = ruta_cache(modelo, i)
+        ruta = ruta_cache(modelo, i, grupo)
         if ruta.exists() and not refrescar:
             return json.loads(ruta.read_text(encoding="utf-8"))
-        sobre = pedir(modelo, i, verdad[i]["descripcion"])
+        sobre = pedir(modelo, i, verdad[i]["descripcion"], grupo)
         estado = f"{sobre['latencia_s']}s" if "crudo" in sobre else sobre["error"]
         print(f"  [nvidia {modelo.split('/')[-1]}] {i:02d} {estado}", flush=True)
         return sobre
@@ -158,14 +156,14 @@ def correr_nvidia(modelo: str, verdad: list[dict], refrescar: bool) -> dict:
 
 
 # --------------------------------------------------------------------------
-# Gemini: el módulo, con el lote que se pida
+# El módulo, con el lote que se pida
 # --------------------------------------------------------------------------
 
-def correr_gemini(lote: int, verdad: list[dict], refrescar: bool) -> dict:
+def correr_modulo(lote: int, verdad: list[dict], refrescar: bool) -> dict:
     t0 = time.time()
     res = enriquecer([v["descripcion"] for v in verdad], lote=lote, refrescar=refrescar)
     s = res["stats"]
-    print(f"  [gemini lote {lote}] {s['llamadas']} llamadas ({s['llamadas_cache']} del caché), "
+    print(f"  [modulo lote {lote}] {s['llamadas']} llamadas ({s['llamadas_cache']} del caché), "
           f"{round(time.time() - t0, 1)} s", flush=True)
     return {"preds": res["renglones"], "crudos": [None] * len(verdad),
             "stats": s, "avisos": res["avisos"]}
@@ -261,38 +259,41 @@ def informe(corridas: dict[str, dict], verdad: list[dict]) -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--proveedor", action="append", choices=["nvidia", "gemini"],
+    ap.add_argument("--modo", action="append", choices=["nvidia", "modulo"],
                     help="repetible; default: nvidia")
     ap.add_argument("-m", "--modelo", action="append",
                     help="modelos de NVIDIA, repetible; default: MODELOS_NVIDIA")
     ap.add_argument("--lote", type=int, action="append",
-                    help="tamaños de lote para gemini, repetible; default: 1")
+                    help="tamaños de lote para modulo, repetible; default: 1")
+    ap.add_argument("--verdad", type=Path, default=RUTA_VERDAD,
+                    help="el .json contra el que se mide; default: atributos_verdad.json")
     ap.add_argument("--refrescar", action="store_true", help="ignora el caché y llama a la API")
     args = ap.parse_args()
 
-    verdad = json.loads(RUTA_VERDAD.read_text(encoding="utf-8"))
+    verdad = json.loads(args.verdad.read_text(encoding="utf-8"))
+    otra = args.verdad.resolve() != RUTA_VERDAD.resolve()
+    grupo = args.verdad.stem if otra else ""
     corridas: dict[str, dict] = {}
-    for proveedor in args.proveedor or ["nvidia"]:
-        if proveedor == "nvidia":
+    for modo in args.modo or ["nvidia"]:
+        if modo == "nvidia":
             modelos = args.modelo or MODELOS_NVIDIA
             with ThreadPoolExecutor(len(modelos)) as ex:
                 for m, c in zip(modelos, ex.map(
-                        lambda m: correr_nvidia(m, verdad, args.refrescar), modelos)):
+                        lambda m: correr_nvidia(m, verdad, args.refrescar, grupo), modelos)):
                     corridas[f"nvidia · {m.split('/')[-1]}"] = c
         else:
-            # En serie y no en paralelo: el plan gratis de Gemini tiene tope de
-            # requests por minuto, y la latencia de cada lote tiene que poder
-            # compararse sin que los otros la inflen.
+            # En serie y no en paralelo: la latencia de cada lote tiene que
+            # poder compararse sin que los otros la inflen.
             for lote in args.lote or [1]:
-                corridas[f"gemini · {MODELO_ENRIQUECER} · lote {lote}"] = \
-                    correr_gemini(lote, verdad, args.refrescar)
+                corridas[f"modulo · {MODELO_ENRIQUECER.split('/')[-1]} · lote {lote}"] = \
+                    correr_modulo(lote, verdad, args.refrescar)
     for c in corridas.values():
         c["filas"] = medir(c["preds"], verdad)
     informe(corridas, verdad)
 
     # Respuesta y verdad lado a lado, con los campos errados primero: es lo que
     # se abre para ver EN QUÉ le erró cada corrida sin cruzar archivos a mano.
-    salida = DIR_CACHE / "resultados.json"
+    salida = DIR_CACHE / (f"resultados_{grupo}.json" if otra else "resultados.json")
     salida.parent.mkdir(parents=True, exist_ok=True)
     salida.write_text(json.dumps(
         {nombre: {"stats": c["stats"], "avisos": c["avisos"], "renglones": [

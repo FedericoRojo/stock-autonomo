@@ -19,6 +19,7 @@ import psycopg
 import pytest
 from psycopg.rows import dict_row
 
+from app.buscar import buscar
 from app.confirmar import ConfirmacionInvalida, YaConfirmada, confirmar
 from app.entorno import DATABASE_URL
 
@@ -261,6 +262,176 @@ def test_sin_codigo_no_se_agrupa(cx, proveedor):
     assert r["nuevos"] == 2
     assert len(cx.execute("SELECT id FROM producto WHERE nombre = %s",
                           (nombre,)).fetchall()) == 2
+
+
+# ---------------------------------------------------------------------------
+# atributos: del producto nuevo, no del existente
+# ---------------------------------------------------------------------------
+
+_ATTRS = {"tipo": "cinta de prueba", "marca": "PRUEBA", "color": "verde",
+          "contenido": {"valor": 50, "unidad": "m"}}
+
+
+def _atributos(cx, producto_id):
+    return cx.execute("SELECT tipo, marca, color, contenido_valor, contenido_unidad, "
+                      "atributos_origen FROM producto WHERE id = %s",
+                      (producto_id,)).fetchone()
+
+
+def test_el_nuevo_se_crea_con_sus_atributos(cx, proveedor):
+    nombre = "CINTA DE PRUEBA ATTRS X 50 MTS"
+    leidos = [_item(nombre, codigo="AT-1")]
+    propuesta = {**_ATTRS, "color": "verd"}      # el usuario lo corrigió
+    renglones = [{"fila": 0, "item": leidos[0],
+                  "nuevo": {"nombre": nombre, "atributos": _ATTRS}}]
+
+    confirmar("t-attrs", proveedor, leidos, renglones, cx=cx, propuestos=[propuesta])
+
+    a = _atributos(cx, _producto(cx, nombre)["id"])
+    assert (a["tipo"], a["marca"], a["color"]) == ("cinta de prueba", "PRUEBA", "verde")
+    assert (a["contenido_valor"], a["contenido_unidad"]) == (50, "m")
+    assert a["atributos_origen"] == "confirmacion"
+    # Lo propuesto queda en el renglón: contra el producto, es cuánto se corrigió.
+    fila = cx.execute("SELECT atributos_propuestos FROM renglon_factura "
+                      "WHERE id_subida = 't-attrs'").fetchone()
+    assert fila["atributos_propuestos"]["color"] == "verd"
+
+
+def test_el_nuevo_sin_atributos_queda_sin_origen(cx, proveedor):
+    nombre = "PRODUCTO SIN ATRIBUTOS DE PRUEBA"
+    leidos = [_item(nombre)]
+    confirmar("t-sin-attrs", proveedor, leidos,
+              [{"fila": 0, "item": leidos[0], "nuevo": {"nombre": nombre}}], cx=cx)
+    a = _atributos(cx, _producto(cx, nombre)["id"])
+    assert a["tipo"] is None and a["atributos_origen"] is None
+
+
+def test_elegir_un_existente_no_le_toca_los_atributos(cx, proveedor):
+    adhesivo = _producto(cx, "ADHESIVO VINILICO STA X 250 GRS.")
+    antes = _atributos(cx, adhesivo["id"])
+    leidos = [_item(adhesivo["nombre"], codigo="AT-2")]
+
+    confirmar("t-attrs-existente", proveedor, leidos,
+              [{"fila": 0, "item": leidos[0], "producto_id": adhesivo["id"]}],
+              cx=cx, propuestos=[_ATTRS])
+
+    assert _atributos(cx, adhesivo["id"]) == antes
+
+
+def test_el_mismo_codigo_con_atributos_distintos_es_invalido(cx, proveedor):
+    """El producto se crea una vez: dos juegos de atributos perderían uno."""
+    nombre = "X DE PRUEBA ATTRS"
+    leidos = [_item(nombre, codigo="AT-3"), _item(nombre, codigo="AT-3")]
+    renglones = [
+        {"fila": 0, "item": leidos[0], "nuevo": {"nombre": nombre, "atributos": _ATTRS}},
+        {"fila": 1, "item": leidos[1],
+         "nuevo": {"nombre": nombre, "atributos": {**_ATTRS, "color": "rojo"}}},
+    ]
+    with pytest.raises(ConfirmacionInvalida, match="AT-3"):
+        confirmar("t-attrs-split", proveedor, leidos, renglones, cx=cx)
+
+    # Mismos atributos con otras mayúsculas y espacios: es la misma decisión.
+    renglones[1]["nuevo"]["atributos"] = {**_ATTRS, "marca": " prueba "}
+    assert confirmar("t-attrs-split", proveedor, leidos, renglones, cx=cx)["nuevos"] == 1
+
+
+# ---------------------------------------------------------------------------
+# el factor: cuántas unidades de stock trae una unidad facturada
+# ---------------------------------------------------------------------------
+
+def _alias(cx, proveedor, codigo):
+    return cx.execute("SELECT producto_id, factor FROM alias "
+                      "WHERE proveedor_id = %s AND codigo = %s",
+                      (proveedor, codigo)).fetchone()
+
+
+def _renglon(cx, id_subida, fila=0):
+    return cx.execute("SELECT cantidad, factor FROM renglon_factura "
+                      "WHERE id_subida = %s AND fila = %s",
+                      (id_subida, fila)).fetchone()
+
+
+def test_el_factor_multiplica_lo_que_entra(cx, proveedor):
+    """`FOLIO X 100 UND` × 3, vendido suelto: entran 300, el papel dice 3."""
+    nombre = "FOLIO DE PRUEBA A4 X 100 UND"
+    leidos = [_item(nombre, codigo="FAC-1", codigo_proveedor="FAC-1P", cantidad=3)]
+    confirmar("t-factor", proveedor, leidos,
+              [{"fila": 0, "item": leidos[0], "factor": 100,
+                "nuevo": {"nombre": nombre}}], cx=cx)
+
+    assert _producto(cx, nombre)["stock"] == 300
+    # El renglón queda como el papel, con el factor que se usó al lado.
+    assert _renglon(cx, "t-factor") == {"cantidad": 3, "factor": 100}
+    # Los dos alias aprenden el factor, no sólo el del código.
+    assert _alias(cx, proveedor, "FAC-1")["factor"] == 100
+    assert _alias(cx, proveedor, "FAC-1P")["factor"] == 100
+
+
+def test_sin_factor_es_1(cx, proveedor):
+    nombre = "ARTICULO DE PRUEBA SIN FACTOR"
+    leidos = [_item(nombre, codigo="FAC-2", cantidad=4)]
+    confirmar("t-sin-factor", proveedor, leidos,
+              [{"fila": 0, "item": leidos[0], "nuevo": {"nombre": nombre}}], cx=cx)
+    assert _producto(cx, nombre)["stock"] == 4
+    assert _renglon(cx, "t-sin-factor")["factor"] == 1
+    assert _alias(cx, proveedor, "FAC-2")["factor"] == 1
+
+
+def test_cambiar_el_factor_no_recalcula_el_stock(cx, proveedor):
+    """El proveedor cambió el envase: 300 + 4 × 50 = 500, no 300 × 50 + 4 × 50.
+
+    El factor multiplica lo que entra, nunca lo que ya estaba. El alias pasa a
+    proponer el nuevo, y el renglón viejo sigue diciendo con cuál entró.
+    """
+    nombre = "FOLIO DE PRUEBA CAMBIO DE ENVASE"
+    leidos = [_item(nombre, codigo="FAC-3", cantidad=3)]
+    confirmar("t-factor-1", proveedor, leidos,
+              [{"fila": 0, "item": leidos[0], "factor": 100,
+                "nuevo": {"nombre": nombre}}], cx=cx)
+    pid = _producto(cx, nombre)["id"]
+    assert _producto(cx, nombre)["stock"] == 300
+
+    # Segunda factura: el alias propone 100, el usuario lo cambia a 50.
+    assert buscar("lo que sea", proveedor, "FAC-3", cx=cx)["factor"] == 100
+    leidos2 = [_item(nombre, codigo="FAC-3", cantidad=4)]
+    r = confirmar("t-factor-2", proveedor, leidos2,
+                  [{"fila": 0, "item": leidos2[0], "factor": 50,
+                    "producto_id": pid}], cx=cx)
+
+    assert r["via_alias"] == 1
+    assert _producto(cx, nombre)["stock"] == 500
+    assert _alias(cx, proveedor, "FAC-3") == {"producto_id": pid, "factor": 50}
+    assert _renglon(cx, "t-factor-1")["factor"] == 100      # la historia no cambia
+    assert _renglon(cx, "t-factor-2")["factor"] == 50
+    # La tercera factura ya viene con el nuevo.
+    assert buscar("lo que sea", proveedor, "FAC-3", cx=cx)["factor"] == 50
+
+
+def test_el_mismo_codigo_con_factores_distintos_es_invalido(cx, proveedor):
+    """El alias guarda un factor por código: dos filas no pueden pedir dos."""
+    a = _producto(cx, "ADHESIVO VINILICO STA X 250 GRS.")
+    leidos = [_item("X", codigo="FAC-4"), _item("X", codigo="FAC-4")]
+    for destino in ({"producto_id": a["id"]}, {"nuevo": {"nombre": "X DE PRUEBA"}}):
+        renglones = [{"fila": 0, "item": leidos[0], "factor": 12, **destino},
+                     {"fila": 1, "item": leidos[1], **destino}]    # factor 1
+        with pytest.raises(ConfirmacionInvalida, match="FAC-4"):
+            confirmar("t-factor-split", proveedor, leidos, renglones, cx=cx)
+
+
+def test_el_descartado_guarda_factor_1(cx, proveedor):
+    leidos = [_item("FLETE", cantidad=1)]
+    confirmar("t-factor-descartado", proveedor, leidos,
+              [{"fila": 0, "item": leidos[0], "factor": 12, "descartar": True}], cx=cx)
+    assert _renglon(cx, "t-factor-descartado")["factor"] == 1
+
+
+@pytest.mark.parametrize("factor", [0, -3, 2.5, 100.0, True, "12", None])
+def test_factor_invalido(cx, proveedor, factor):
+    leidos = [_item("A")]
+    with pytest.raises(ConfirmacionInvalida, match="factor"):
+        confirmar("t-factor-invalido", proveedor, leidos,
+                  [{"fila": 0, "item": leidos[0], "factor": factor,
+                    "descartar": True}], cx=cx)
 
 
 # ---------------------------------------------------------------------------

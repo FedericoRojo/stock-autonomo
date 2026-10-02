@@ -14,9 +14,10 @@ Qué escribe, por renglón y en este orden
 2. `renglon_factura`  lo que el usuario confirmó (puede diferir de lo leído:
                       la pantalla existe para corregir).
 3. `producto`         si es nuevo, se crea; si tiene producto, `stock +=
-                      cantidad`.
-4. `alias`            `(proveedor, codigo) → producto`, para que la próxima
-                      vez este renglón no llegue al texto.
+                      cantidad × factor`.
+4. `alias`            `(proveedor, codigo) → producto × factor`, para que la
+                      próxima vez este renglón no llegue al texto y el factor
+                      ya venga.
 
 El log se escribe ACÁ y no cuando el frontend pidió candidatos, y no es un
 detalle. Corre `buscar()` de nuevo, en orden, sobre la misma conexión: el
@@ -62,6 +63,21 @@ que se escribe en el alias:
 
 El stock no necesita nada especial: cada fila suma su propia cantidad sobre el
 mismo producto, así que dos renglones de 1 dan 2 solos.
+
+El factor
+---------
+`cantidad` es la que dice el papel y se guarda así; lo que entra al stock es
+`cantidad × factor`, donde el factor es cuántas unidades de venta trae una
+unidad facturada (`FOLIO X 100 UND` × 3 → 300 folios, si se venden sueltos).
+Viene en cada renglón, 1 si no se dice, y lo decide el usuario: el contenido
+del envase NO sirve de multiplicador (`CUADERNO X 48 HJS` × 8 son 8
+cuadernos), así que acá no se deduce nada.
+
+El factor multiplica sólo lo que entra: `stock = stock + cantidad × factor`.
+Lo que ya había no se recalcula nunca, aunque el factor del alias cambie —
+lo que entró, entró con el factor de su momento, y queda escrito en su
+`renglon_factura`. Como el alias, el factor es por código: dos filas del
+mismo código con factores distintos son un error (`_destino`).
 """
 
 from __future__ import annotations
@@ -108,9 +124,31 @@ def _destino(r: dict) -> tuple:
     """
     if r.get("descartar"):
         return ("descartar",)
+    # El factor también: el alias es uno por código y guarda uno solo, así que
+    # dos filas con factores distintos dejarían al alias con el de la última.
     if r.get("nuevo"):
-        return ("nuevo", normalizar(r["nuevo"].get("nombre") or ""))
-    return ("producto", r.get("producto_id"))
+        # Los atributos también: el producto se crea una sola vez, con los de
+        # la primera fila, así que dos filas que pidieran atributos distintos
+        # perderían una de las dos en silencio.
+        return ("nuevo", normalizar(r["nuevo"].get("nombre") or ""),
+                _firma_atributos(r["nuevo"].get("atributos")), _factor(r))
+    return ("producto", r.get("producto_id"), _factor(r))
+
+
+def _factor(r: dict) -> int:
+    """El factor del renglón; 1 si no vino. `_validar` ya vio que es válido."""
+    return r.get("factor", 1)
+
+
+def _firma_atributos(a: dict | None) -> tuple:
+    """Los atributos como algo comparable, sin mayúsculas ni espacios de más."""
+    a = a or {}
+    c = a.get("contenido") or {}
+    firma = (*(" ".join((a.get(k) or "").split()).lower()
+               for k in ("tipo", "marca", "color")),
+             c.get("valor"), c.get("unidad"))
+    # Sin atributos y con todos vacíos es la misma decisión.
+    return firma if any(firma) else ()
 
 
 def _validar(leidos: list[dict], renglones: list[dict]) -> None:
@@ -135,6 +173,13 @@ def _validar(leidos: list[dict], renglones: list[dict]) -> None:
                 f"producto_id / nuevo / descartar")
         if not isinstance(r.get("item"), dict):
             raise ConfirmacionInvalida(f"fila {r['fila']}: falta `item`")
+        # `bool` es subclase de `int` en Python: sin excluirlo, `True` pasaría
+        # como factor 1.
+        factor = r.get("factor", 1)
+        if not isinstance(factor, int) or isinstance(factor, bool) or factor < 1:
+            raise ConfirmacionInvalida(
+                f"fila {r['fila']}: el factor tiene que ser un entero >= 1, "
+                f"no {factor!r}")
 
     # Las filas que comparten código son el mismo artículo, y el alias que las
     # va a resolver la próxima vez es uno solo. Que vayan a destinos distintos
@@ -159,28 +204,31 @@ def _validar(leidos: list[dict], renglones: list[dict]) -> None:
 
 
 def _asegurar_alias(cx, proveedor_id: int, codigo: str | None,
-                    producto_id: int, campo: str) -> None:
-    """El alias apunta a `producto_id` al salir, haya o no existido antes."""
+                    producto_id: int, factor: int, campo: str) -> None:
+    """El alias apunta a `producto_id` con `factor` al salir, haya o no
+    existido antes. Si ya estaba igual, no se toca: ni `creado` ni `origen`."""
     if not codigo:
         return
     actual = cx.execute(
-        "SELECT producto_id FROM alias WHERE proveedor_id = %s AND codigo = %s",
+        "SELECT producto_id, factor FROM alias "
+        "WHERE proveedor_id = %s AND codigo = %s",
         (proveedor_id, codigo),
     ).fetchone()
     if actual is None:
-        catalogo.vincular(proveedor_id, codigo, producto_id,
-                          campo=campo, origen="confirmacion", cx=cx)
-    elif actual["producto_id"] != producto_id:
-        catalogo.reasignar(proveedor_id, codigo, producto_id,
-                           campo=campo, origen="confirmacion", cx=cx)
+        catalogo.vincular(proveedor_id, codigo, producto_id, campo=campo,
+                          origen="confirmacion", factor=factor, cx=cx)
+    elif (actual["producto_id"], actual["factor"]) != (producto_id, factor):
+        catalogo.reasignar(proveedor_id, codigo, producto_id, campo=campo,
+                           origen="confirmacion", factor=factor, cx=cx)
 
 
 _INSERT_RENGLON = (
     "INSERT INTO renglon_factura (id_subida, proveedor_id, fila, "
     + ", ".join(CAMPOS_ITEM)
-    + ", producto_id, confirmado) VALUES (%s, %s, %s, "
+    + ", producto_id, confirmado, factor, atributos_propuestos) "
+    + "VALUES (%s, %s, %s, "
     + ", ".join(["%s"] * len(CAMPOS_ITEM))
-    + ", %s, now())"
+    + ", %s, now(), %s, %s)"
 )
 
 _INSERT_BUSQUEDA = (
@@ -192,18 +240,30 @@ _INSERT_BUSQUEDA = (
 
 def confirmar(id_subida: str, proveedor_id: int, leidos: list[dict],
               renglones: list[dict], k: int = 5,
-              pesos: dict[str, float] = PESOS, cx=None) -> dict:
+              pesos: dict[str, float] = PESOS, cx=None,
+              propuestos: list[dict | None] | None = None) -> dict:
     """Confirma una factura entera. Devuelve un resumen de lo que escribió.
 
     `leidos`: los items del `doc`, en orden (lo que el modelo leyó).
     `renglones`: uno por fila, con la forma
 
-        {"fila": 3, "item": {...CAMPOS_ITEM...},
-         "producto_id": 12 | "nuevo": {"nombre": "..."} | "descartar": True}
+        {"fila": 3, "item": {...CAMPOS_ITEM...}, "factor": 100,
+         "producto_id": 12 | "nuevo": {"nombre": "...", "atributos": {...}}
+                           | "descartar": True}
 
     exactamente una de las tres. `descartar` deja el renglón como hecho
     histórico sin producto (un flete, una línea que no es mercadería): existió
     en la factura, no entra al stock.
+
+    `factor` es opcional (1): cuántas unidades de stock trae una unidad
+    facturada. Entra `cantidad × factor`, y queda en el alias para la próxima.
+    En un descartado se ignora y se guarda 1.
+
+    Los atributos de `nuevo` se guardan en el producto creado, como los dejó
+    el usuario. Con `producto_id` no se toca el producto: se queda con los
+    atributos que ya tenía. `propuestos`, por fila, es lo que el LLM había
+    propuesto (`None` si nada); va a `renglon_factura` para medir después
+    cuánto corrigió el usuario. El banco no lo pasa.
 
     En el resumen, `nuevos` cuenta **productos creados**, no renglones marcados
     como nuevos: dos filas del mismo código que se confirman como nuevo son un
@@ -239,8 +299,9 @@ def confirmar(id_subida: str, proveedor_id: int, leidos: list[dict],
             propuesta = buscar(consulta, proveedor_id, codigo_leido, k, pesos,
                                cx=cx_)
 
+            factor = _factor(r)
             if r.get("descartar"):
-                producto_id = None
+                producto_id, factor = None, 1
                 n["descartados"] += 1
             elif r.get("nuevo"):
                 # Si otra fila de esta misma factura ya creó el producto para
@@ -249,8 +310,9 @@ def confirmar(id_subida: str, proveedor_id: int, leidos: list[dict],
                 codigo_confirmado = item.get("codigo")
                 producto_id = nuevos_por_codigo.get(codigo_confirmado or "")
                 if producto_id is None:
-                    producto_id = catalogo.crear_producto(r["nuevo"]["nombre"],
-                                                          cx=cx_)["id"]
+                    producto_id = catalogo.crear_producto(
+                        r["nuevo"]["nombre"], r["nuevo"].get("atributos"),
+                        origen="confirmacion", cx=cx_)["id"]
                     n["nuevos"] += 1
                     if codigo_confirmado:
                         nuevos_por_codigo[codigo_confirmado] = producto_id
@@ -272,23 +334,28 @@ def confirmar(id_subida: str, proveedor_id: int, leidos: list[dict],
                 propuesta["via_alias"], Jsonb(propuesta["candidatos"]),
                 producto_id, rank))
 
+            propuesta_attrs = (propuestos[fila]
+                               if propuestos and fila < len(propuestos) else None)
             cx_.execute(_INSERT_RENGLON, (
                 id_subida, proveedor_id, fila,
                 *[item.get(c) for c in CAMPOS_ITEM],
-                producto_id))
+                producto_id, factor,
+                Jsonb(propuesta_attrs) if propuesta_attrs is not None else None))
 
             if producto_id is not None:
+                # Sólo lo que entra se multiplica; el stock que ya estaba, no.
                 cx_.execute(
-                    "UPDATE producto SET stock = stock + %s, actualizado = now() "
-                    "WHERE id = %s",
-                    (item.get("cantidad") or 0, producto_id))
+                    "UPDATE producto SET stock = stock + %s * %s, "
+                    "actualizado = now() WHERE id = %s",
+                    (item.get("cantidad") or 0, factor, producto_id))
                 # El alias sale de lo CONFIRMADO: si el usuario corrigió el
                 # código, el corregido es el que la próxima factura va a traer.
                 codigo, cod_prov = item.get("codigo"), item.get("codigo_proveedor")
-                _asegurar_alias(cx_, proveedor_id, codigo, producto_id, "codigo")
+                _asegurar_alias(cx_, proveedor_id, codigo, producto_id, factor,
+                                "codigo")
                 if cod_prov and cod_prov != codigo:
                     _asegurar_alias(cx_, proveedor_id, cod_prov, producto_id,
-                                    "codigo_proveedor")
+                                    factor, "codigo_proveedor")
             n["renglones"] += 1
 
     return {"id": id_subida, "renglones": n["renglones"], "nuevos": n["nuevos"],

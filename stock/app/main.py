@@ -27,10 +27,21 @@ candidatos (GET .../candidatos) → mostrar la tabla con un top-k por fila y un
 cuadro de búsqueda manual (GET /productos) → confirmar (POST .../confirmar).
 Después de eso, la misma factura resuelta por alias la próxima vez.
 
+Los atributos (tipo, marca, color, contenido) viajan por el mismo camino: el
+POST los propone por renglón con `enriquecer_factura`, los candidatos los
+traen —la propuesta del renglón y los que ya tiene cada producto—, y
+confirmar los escribe en el producto sólo si es nuevo. No tocan el ranking.
+
+El factor también: los candidatos traen el del alias (`factor`) y el que
+sugiere el contenido (`factor_sugerido`), y confirmar recibe el que eligió el
+usuario, suma `cantidad × factor` al stock y lo deja en el alias.
+
 Para probarlo a mano: `http://localhost:8000/docs` tiene el formulario de subida.
 """
 
 from __future__ import annotations
+
+import logging
 
 from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
@@ -41,12 +52,16 @@ from .catalogo import ProveedorDuplicado
 from .config import MODELO_FACTURA, extraer_factura
 from .confirmar import (ConfirmacionInvalida, YaConfirmada, confirmar,
                         esta_confirmada)
+from .enriquecer import (a_atributos, avisos_atributos, enriquecer_factura,
+                         leer_enriquecido, sugerir_factor)
 from .entorno import CORS_ORIGENES
 from .esquemas import (Candidato, CandidatosFactura, CandidatosRenglon,
                        ConfirmacionFactura, Proveedor, ProveedorNuevo,
                        RespuestaFactura, ResumenConfirmacion)
 from .subidas import (HojaEntrante, SubidaInvalida, guardar,
                       guardar_extraccion, leer_extraccion, leer_meta)
+
+log = logging.getLogger("stock")
 
 app = FastAPI(
     title="stock",
@@ -157,8 +172,19 @@ def subir_factura(
     # factura: `GET /facturas/{id}` lee este archivo.
     guardar_extraccion(id_subida, doc, avisos, MODELO_FACTURA)
 
+    # Los atributos propuestos por renglón, a `data/enriquecido/<id>.json`.
+    # Una falla acá NO es una falla del POST: la extracción ya se pagó y está
+    # guardada, y los atributos se pueden completar a mano al confirmar. Lo
+    # que el usuario ve es el aviso, que sale del archivo (o de su ausencia).
+    if doc["items"]:
+        try:
+            enriquecer_factura(id_subida)
+        except Exception:
+            log.exception("falló el enriquecimiento de %s", id_subida)
+
     return RespuestaFactura(id=id_subida, proveedor=proveedor,
-                            hojas=len(rutas), doc=doc, avisos=avisos)
+                            hojas=len(rutas), doc=doc,
+                            avisos=avisos + avisos_atributos(id_subida))
 
 
 def _factura(id_subida: str) -> tuple[dict, dict, dict]:
@@ -233,7 +259,23 @@ def ver_factura(id_subida: str) -> RespuestaFactura:
         id=id_subida,
         estado="confirmada" if esta_confirmada(id_subida) else "listo",
         proveedor=proveedor, hojas=len(meta["hojas"]),
-        doc=extraccion["doc"], avisos=extraccion["avisos"])
+        doc=extraccion["doc"],
+        avisos=extraccion["avisos"] + avisos_atributos(id_subida))
+
+
+def _propuestas(id_subida: str, n: int) -> list[dict | None]:
+    """Los atributos que propuso el LLM, uno por fila del `doc` (o `None`)."""
+    enriquecido = leer_enriquecido(id_subida)
+    por_fila = {r["fila"]: a_atributos(r)
+                for r in (enriquecido or {}).get("renglones", [])}
+    return [por_fila.get(fila) for fila in range(n)]
+
+
+def _con_atributos(candidatos: list[dict]) -> list[Candidato]:
+    """Los candidatos de `buscar()` con los atributos de cada producto."""
+    attrs = catalogo.atributos_de([c["producto_id"] for c in candidatos])
+    return [Candidato(**c, atributos=attrs.get(c["producto_id"]))
+            for c in candidatos]
 
 
 @app.get("/facturas/{id_subida}/candidatos", response_model=CandidatosFactura)
@@ -254,14 +296,18 @@ def candidatos_factura(
     no cuántas veces alguien miró la pantalla.
     """
     meta, extraccion, proveedor = _factura(id_subida)
+    items = extraccion["doc"]["items"]
+    propuestas = _propuestas(id_subida, len(items))
     renglones = []
-    for fila, item in enumerate(extraccion["doc"]["items"]):
+    for fila, item in enumerate(items):
         r = buscar(item.get("descripcion") or "", proveedor["id"],
                    item.get("codigo"), k=k)
         renglones.append(CandidatosRenglon(
             fila=fila, descripcion=item.get("descripcion"),
             codigo=item.get("codigo"), via_alias=r["via_alias"],
-            candidatos=[Candidato(**c) for c in r["candidatos"]]))
+            atributos=propuestas[fila],
+            factor=r["factor"], factor_sugerido=sugerir_factor(propuestas[fila]),
+            candidatos=_con_atributos(r["candidatos"])))
     return CandidatosFactura(id=id_subida, proveedor=proveedor,
                              renglones=renglones)
 
@@ -283,9 +329,11 @@ def confirmar_factura(id_subida: str,
     """
     meta, extraccion, proveedor = _factura(id_subida)
     try:
+        items = extraccion["doc"]["items"]
         resumen = confirmar(
-            id_subida, proveedor["id"], extraccion["doc"]["items"],
-            [r.model_dump() for r in body.renglones])
+            id_subida, proveedor["id"], items,
+            [r.model_dump() for r in body.renglones],
+            propuestos=_propuestas(id_subida, len(items)))
     except YaConfirmada as e:
         raise HTTPException(status_code=409, detail=str(e)) from e
     except ConfirmacionInvalida as e:
@@ -312,4 +360,4 @@ def buscar_productos(
     usuario busca a mano y elige, o crea uno nuevo. No se loguea: no es una
     propuesta del sistema para un renglón, es alguien buscando.
     """
-    return [Candidato(**c) for c in buscar(q, k=k)["candidatos"]]
+    return _con_atributos(buscar(q, k=k)["candidatos"])

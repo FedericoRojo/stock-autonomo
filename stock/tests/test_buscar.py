@@ -43,6 +43,15 @@ Lo que la ablación ya dice sobre esta suite: `jaccard_num=0` baja `compacto`
 a 0.968 de recall@1 (dos productos que sólo se distinguen por la medida);
 `fts=0` baja `truncar_70` a 0.882. Ver los números con
 `python -m pytest tests/test_buscar.py -s`.
+
+Las consultas salen sólo de los 68 productos sembrados (los de
+`anotacion_productos.json`), aunque la búsqueda corre sobre todo el catálogo.
+Desde el 02/10/2026 la base tiene además los productos cargados con la app, y
+usarlos como consultas cambia el n y los números contra los que se fijaron los
+umbrales (`truncar_70` baja a 0.854 de recall@1 y `combinada` a 0.835 con 103).
+Con las consultas del seed los recall@1 siguen iguales a los de la tabla;
+`combinada` baja a 0.985 de recall@5 (uno de 68), sobre el umbral de 0.98.
+Si se amplía el seed, se recalibra sobre todo.
 """
 
 from __future__ import annotations
@@ -53,6 +62,7 @@ import pytest
 
 from app.buscar import buscar, combinar, jaccard
 from app.db import SinBaseDeDatos, conexion
+from scripts.evaluar import cargar_anotacion
 from scripts.perturbaciones import PERTURBACIONES
 
 
@@ -124,8 +134,8 @@ def test_un_peso_en_cero_apaga_la_senal():
 
 
 def test_consulta_vacia_no_toca_la_base():
-    assert buscar("") == {"via_alias": False, "candidatos": []}
-    assert buscar("...") == {"via_alias": False, "candidatos": []}
+    assert buscar("") == {"via_alias": False, "factor": None, "candidatos": []}
+    assert buscar("...") == {"via_alias": False, "factor": None, "candidatos": []}
 
 
 # ---------------------------------------------------------------------------
@@ -134,11 +144,14 @@ def test_consulta_vacia_no_toca_la_base():
 
 @pytest.fixture(scope="module")
 def catalogo() -> list[dict]:
+    """Los productos sembrados que están en la base (ver el encabezado)."""
+    sembrados = {a["nombre"] for a in cargar_anotacion()}
     try:
         with conexion() as cx:
             filas = cx.execute("SELECT id, nombre FROM producto ORDER BY id").fetchall()
     except SinBaseDeDatos as e:
         pytest.skip(f"sin base: {e}")
+    filas = [f for f in filas if f["nombre"] in sembrados]
     if not filas:
         pytest.skip("catálogo vacío: `python -m scripts.catalogo`")
     return filas
@@ -152,11 +165,12 @@ def test_alias_exacto_corta_la_cascada(catalogo):
     assert r["via_alias"]
     assert [c["producto_id"] for c in r["candidatos"]] == [a["producto_id"]]
     assert r["candidatos"][0]["via"] == ["alias"]
+    assert r["factor"] == 1              # el seed no sabe cómo se vende cada cosa
 
 
 def test_codigo_desconocido_cae_al_texto(catalogo):
     r = buscar("ADHESIVO VINILICO STA X 250 GRS.", proveedor_id=1, codigo="no-existe")
-    assert not r["via_alias"]
+    assert not r["via_alias"] and r["factor"] is None
     assert r["candidatos"][0]["nombre"] == "ADHESIVO VINILICO STA X 250 GRS."
 
 

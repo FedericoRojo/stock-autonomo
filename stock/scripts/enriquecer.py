@@ -5,9 +5,9 @@
     python -m scripts.enriquecer --todas
     python -m scripts.enriquecer --todas --refrescar      # CUESTA: llama a la API
 
-Lee `data/facturas/<id>.json` y escribe `data/enriquecido/<id>.json`. No toca
-la base ni la factura. Requiere `pip install -r requirements-enriquecer.txt` y
-`GEMINI_API_KEY` en el `.env`.
+Lee `data/facturas/<id>.json` y escribe `data/enriquecido/<id>.json` (o
+`<id>__<modelo>.json` con otro `--modelo` que el default). No toca la base ni
+la factura. Va por la API de NVIDIA, con la `NVIDIA_API_KEY` de siempre.
 """
 
 from __future__ import annotations
@@ -47,7 +47,7 @@ def main() -> None:
     ap.add_argument("ids", nargs="*", help="ids de data/facturas/")
     ap.add_argument("--todas", action="store_true", help="todas las de data/facturas/")
     ap.add_argument("--lote", type=int, default=LOTE)
-    ap.add_argument("--modelo", default=MODELO_ENRIQUECER)
+    ap.add_argument("--modelo", default=MODELO_ENRIQUECER, help="un modelo del catálogo de NVIDIA")
     ap.add_argument("--refrescar", action="store_true", help="ignora el caché y llama a la API")
     args = ap.parse_args()
 

@@ -35,8 +35,11 @@ from pydantic import BaseModel, Field
 
 from nucleo.esquema import CAMPOS_ITEM, ESQUEMA
 
+from .enriquecer import UNIDADES_VALIDAS
+
 __all__ = ["ItemFactura", "TotalesFactura", "DocumentoFactura",
            "RespuestaFactura", "Proveedor", "ProveedorNuevo",
+           "Contenido", "Atributos",
            "Candidato", "CandidatosRenglon", "CandidatosFactura",
            "ProductoNuevo", "RenglonConfirmado", "ConfirmacionFactura",
            "ResumenConfirmacion"]
@@ -197,6 +200,31 @@ class RespuestaFactura(BaseModel):
                                           "que explica qué le falta.")
 
 
+class Contenido(BaseModel):
+    """Cuánto trae el envase: 50 m, 250 g, 100 hojas, 12 u. No es un tamaño."""
+
+    valor: float = Field(gt=0)
+    unidad: Literal[tuple(UNIDADES_VALIDAS)] = Field(  # type: ignore[valid-type]
+        description="Una de `UNIDADES_VALIDAS` de `app/enriquecer.py`: la "
+                    "misma lista que se le da al modelo.")
+
+
+class Atributos(BaseModel):
+    """Qué es un producto, más allá de su nombre.
+
+    Viaja en dos sentidos que no hay que confundir: en `CandidatosRenglon` es
+    lo que el LLM PROPUSO para el renglón; en `Candidato` es lo que el producto
+    YA TIENE. Todo puede faltar.
+    """
+
+    tipo: str | None = Field(None, max_length=120,
+                             description="Qué es, sin marca ni medidas: "
+                                         "\"cinta de regalo\".")
+    marca: str | None = Field(None, max_length=120)
+    color: str | None = Field(None, max_length=60)
+    contenido: Contenido | None = None
+
+
 class Candidato(BaseModel):
     """Un producto que la búsqueda propuso, con las señales que lo pusieron ahí.
 
@@ -204,10 +232,15 @@ class Candidato(BaseModel):
     la tabla `busqueda` guarda para medir después qué señal disparó cada
     match. `None` en una señal es "no se pudo opinar" (sin números de un lado,
     o resuelto por alias sin mirar el texto), que no es lo mismo que 0.
+
+    `atributos` son los del producto y no los usa el ranking: los agrega el
+    endpoint después de `buscar()`, para que la pantalla muestre con qué se
+    queda el renglón si elegís este.
     """
 
     producto_id: int
     nombre: str
+    atributos: Atributos | None = None
     trgm: float | None = Field(None, description="Similitud de trigramas, [0, 1].")
     fts: float | None = Field(None, description="Full-text, relativo al mejor "
                                                 "candidato de ESTA búsqueda.")
@@ -226,6 +259,20 @@ class CandidatosRenglon(BaseModel):
     via_alias: bool = Field(description="Resuelto por `(proveedor, codigo)` "
                                         "exacto: el único candidato es la "
                                         "respuesta, el texto no se miró.")
+    atributos: Atributos | None = Field(
+        None, description="Lo que el LLM propuso para este renglón. `null` si "
+                          "no hubo propuesta (el enriquecimiento falló).")
+    factor: int | None = Field(
+        None, description="El factor aprendido: el del alias, cuando el "
+                          "renglón vino resuelto por él. Es el que se usa si "
+                          "el usuario no lo cambia. `null` sin alias.")
+    factor_sugerido: int | None = Field(
+        None, description="Lo que sugiere el contenido propuesto (`X 100 UND` "
+                          "→ 100), para ofrecerlo sin aplicarlo: el mismo "
+                          "`X 48 HJS` puede ser un cuaderno que se vende "
+                          "entero. `null` si el contenido no cuenta cosas. Se "
+                          "calcula con o sin alias; la pantalla decide si "
+                          "mostrarlo.")
     candidatos: list[Candidato]
 
 
@@ -243,6 +290,9 @@ class ProductoNuevo(BaseModel):
     nombre: str = Field(min_length=1, max_length=200,
                         description="El nombre canónico. La forma normalizada "
                                     "y los números los calcula el server.")
+    atributos: Atributos | None = Field(
+        None, description="Como los dejó el usuario, partiendo de la propuesta "
+                          "del LLM. Opcional: el banco crea productos sin ellos.")
 
 
 class RenglonConfirmado(BaseModel):
@@ -255,6 +305,15 @@ class RenglonConfirmado(BaseModel):
 
     fila: int = Field(ge=0, description="Índice en `doc.items` del GET.")
     item: ItemFactura
+    # `strict`: sin él pydantic aceptaría `true` como 1 y `100.0` como 100.
+    # Un factor que no es un entero es un error del cliente, no algo que
+    # redondear.
+    factor: int = Field(
+        1, ge=1, strict=True,
+        description="Cuántas unidades de stock trae una unidad facturada: "
+                    "entra `cantidad × factor`, y `item.cantidad` se guarda "
+                    "como vino impresa. Queda en el alias para la próxima "
+                    "factura. Se ignora si la fila se descarta.")
     producto_id: int | None = Field(None, description="Un producto del catálogo.")
     nuevo: ProductoNuevo | None = Field(None, description="O uno nuevo.")
     descartar: bool = Field(False, description="O ninguno: la fila existió en "

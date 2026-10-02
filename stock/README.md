@@ -133,18 +133,34 @@ es la respuesta. Cada candidato trae sus señales (`trgm`, `fts`, `jaccard_num`,
 `score`, `via`) y no sólo el orden. **No escribe nada**, ni el log: se puede
 recargar mil veces.
 
+Cada renglón trae además dos factores, que no son lo mismo:
+
+- `factor`: el del alias, cuando vino resuelto por él. Es el aprendido, y el
+  que se usa si el usuario no lo toca. `null` sin alias.
+- `factor_sugerido`: lo que sugiere el contenido que propuso el LLM, sólo si
+  cuenta cosas (`u`, `hojas`) y es un entero mayor a 1: `FOLIO X 100 UND` → 100.
+  Se ofrece, no se aplica — `CUADERNO X 48 HJS` también sugiere 48, y un
+  cuaderno se vende entero.
+
 **`POST /facturas/{id}/confirmar`** recibe todas las filas del `doc`, cada una
 con exactamente una decisión —`producto_id`, `nuevo: {nombre}` o
 `descartar: true`— y el `item` tal como el usuario lo confirmó, que puede
 diferir de lo leído porque la pantalla existe para corregir. Se escribe **todo
 o nada** en una transacción: el renglón como hecho histórico, el producto
-nuevo si lo hay, `stock += cantidad`, el alias `(proveedor, codigo) → producto`
-y el log de búsqueda. Faltan filas → 400. Ya estaba confirmada → 409.
+nuevo si lo hay, `stock += cantidad × factor`, el alias
+`(proveedor, codigo) → producto × factor` y el log de búsqueda. Faltan filas →
+400. Ya estaba confirmada → 409.
+
+`factor` es opcional (1) y entero ≥ 1: cuántas unidades de stock trae una
+unidad facturada. `item.cantidad` se guarda como vino impresa, así sigue
+cerrando contra `importe`. El factor multiplica sólo lo que entra: el stock que
+ya estaba no se recalcula nunca, aunque el factor del alias cambie. Dos filas
+del mismo código con factores distintos → 400.
 
 ```json
 { "renglones": [
     { "fila": 0, "item": { "codigo": "1335487", "descripcion": "...", "cantidad": 2 },
-      "producto_id": 34 },
+      "producto_id": 34, "factor": 100 },
     { "fila": 1, "item": { ... }, "nuevo": { "nombre": "LINTERNA TACTICA C/ZOOM P90" } },
     { "fila": 2, "item": { "descripcion": "FLETE", "cantidad": 1 }, "descartar": true }
 ] }
@@ -243,7 +259,7 @@ data/subidas/<id>_hoja1.jpeg    las fotos como llegaron
 data/subidas/<id>_meta.json     el proveedor_id, los nombres originales, la fecha
 data/llm/<id>_hoja1_<modelo>.json   la respuesta cruda del modelo, por hoja
 data/facturas/<id>.json         el `doc` fusionado: lo que sirve el GET
-data/enriquecido/<id>.json      tipo/marca/color/unidad por renglón (aparte, ver abajo)
+data/enriquecido/<id>.json      los atributos propuestos por renglón (ver Atributos)
 data/enriquecido/crudo/         la respuesta cruda de cada lote del enriquecimiento
 ```
 
@@ -274,31 +290,57 @@ distintos y dos llamadas pagas. Por eso existe `GET /facturas/{id}`: para volver
 mirar una factura no hace falta volver a subirla. Deduplicar por hash del
 contenido es un cambio de una línea el día que moleste.
 
-## Enriquecimiento (aparte del flujo)
+## Atributos (el enriquecimiento)
 
-`app/enriquecer.py` saca **tipo, marca, color y unidad** de cada renglón de una
-factura ya procesada, con Gemma 4 31B por la Gemini API. Es lo que después va a
-llenar `producto.marca` y `categoria`, pero **hoy no lo importa nada del
-servidor**: no escribe en la base ni en `data/facturas/`, y sin su SDK o sin
-key stock arranca igual.
+`app/enriquecer.py` saca **tipo, marca, color y contenido** de cada renglón,
+con Gemma 4 31B (`google/gemma-4-31b-it`) por la API de NVIDIA, con la misma
+`NVIDIA_API_KEY` que el pipeline. En el flujo:
+
+1. **`POST /facturas`** lo corre al final, después de guardar el `doc`, y deja
+   `data/enriquecido/<id>.json`: una propuesta por renglón. Suma ~30–80 s por
+   factura. **Si falla, la factura vuelve igual** (200) con el aviso "No
+   logramos generar los atributos…"; el aviso sale del archivo (o de que no
+   esté), así que `GET /facturas/{id}` lo repite después de un F5.
+2. **`GET .../candidatos`** trae la propuesta de cada renglón (`atributos`) y
+   los atributos que ya tiene cada candidato. Sigue sin llamar a ningún modelo.
+3. **`POST .../confirmar`**: un producto **nuevo** se crea con los atributos
+   que dejó el usuario, partiendo de la propuesta (`atributos_origen =
+   'confirmacion'`). Elegir un producto **existente no le toca los atributos**:
+   se queda con los suyos, y la pantalla avisa si el renglón dice otra marca,
+   color o contenido. Lo propuesto queda en `renglon_factura.atributos_propuestos`,
+   para medir cuánto se corrigió.
+
+**No cambian el ranking**: `buscar()` no los mira. Entrar a `PESOS` como señal
+es otro paso, con su fila en la tabla de ablación.
+
+Afuera se llama `contenido` y no `unidad`, porque `unidad` ya es la unidad de
+venta del renglón. Adentro de `enriquecer.py` sigue diciendo `unidad`, como el
+prompt medido: renombrarlo cambiaría la clave del caché.
+
+Los 68 productos de `scripts.catalogo` se siembran con los atributos de
+`imagenes/atributos_catalogo.json`, anotados a mano con las mismas reglas del
+prompt y revisados (`atributos_origen = 'seed'`). El seed no llama al modelo.
+
+Para regenerar el archivo de una factura (o de todas, desde el caché):
 
 ```bash
-pip install -r requirements-enriquecer.txt     # google-genai
-# GEMINI_API_KEY=... en el .env
 python -m scripts.enriquecer <id>              # → data/enriquecido/<id>.json
 python -m scripts.enriquecer --todas --lote 5
+python -m scripts.enriquecer <id> --modelo nvidia/nemotron-3.5-lightning-30b-a3b
+                                               # → data/enriquecido/<id>__<modelo>.json
 ```
 
 Los renglones van en lotes, cada uno con un `id`. Lo que vuelve desalineado
 o falta se pide de a uno, y los repetidos dentro de una factura se piden una
 sola vez. La medición —aciertos contra `scripts/atributos_verdad.json` por
-tamaño de lote— es `python -m scripts.atributos --proveedor gemini --lote 1
+tamaño de lote— es `python -m scripts.atributos --modo modulo --lote 1
 --lote 5 --lote 10`.
 
 ## Bordes conocidos
 
 - **Tarda.** Una hoja son ~75s, dos hojas ~5min, porque las llamadas son
-  secuenciales. La request se queda esperando: no hay jobs en background. Cuando
+  secuenciales, más ~30–80 s de atributos. La request se queda esperando: no
+  hay jobs en background. Cuando
   haya frontend esto se convierte en `202` + polling, y el `id` de la respuesta ya
   es el handle que hace falta para eso.
 - **HEIC.** Un iPhone puede mandar `image/heic`. Se acepta y se guarda, pero el
@@ -401,8 +443,8 @@ scripts/banco.py   la curva de aprendizaje: el corpus dos veces (nuevo →
                    desde la tabla `busqueda`.
 scripts/perturbaciones.py  cómo se daña una descripción. Las mismas para los
                    tests y para el banco.
-app/enriquecer.py  tipo/marca/color/unidad por renglón, en lotes, con Gemini.
-                   Nadie lo importa desde el servidor; el SDK se carga adentro.
+app/enriquecer.py  tipo/marca/color/contenido por renglón, en lotes, con NVIDIA.
+                   Lo llama el POST; el SDK se carga adentro de la llamada.
 scripts/enriquecer.py  corre el enriquecimiento sobre facturas procesadas.
 scripts/atributos.py   lo mide contra atributos_verdad.json, por lote y modelo.
 app/subidas.py     bytes → archivos con nombre único. No sabe de FastAPI.

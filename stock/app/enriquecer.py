@@ -6,15 +6,31 @@
 
 Es la información que después va a llenar `producto.marca` y `categoria`, y
 sale de la `descripcion` tal cual la leyó el pipeline B, con sus truncamientos.
-El modelo es Gemma 4 31B por la Gemini API (`GEMINI_API_KEY` en el `.env`),
-que en la prueba de `scripts/atributos.py` fue el que acertó 13/15 productos.
+El modelo es Gemma 4 31B (`google/gemma-4-31b-it`) por la API de NVIDIA, con
+la misma `NVIDIA_API_KEY` y el mismo `api.get_client` que el pipeline; en la
+prueba de `scripts/atributos.py` fue el que acertó 13/15 productos.
+`MODELO_ENRIQUECER` en el entorno cambia a otro modelo del mismo catálogo.
 
-**Nada del flujo actual importa este módulo**, y eso es a propósito mientras
-se decide cómo integrarlo: `main.py`, `confirmar.py` y la base no se enteran de
-que existe. Por lo mismo `google-genai` se importa adentro de `_cliente()` y no
-arriba, igual que `openai` en `api.get_client`: importar esto no exige el SDK
-ni la key, y los tests de las funciones puras corren sin red. Se instala
-aparte, con `requirements-enriquecer.txt`.
+En el flujo
+----------
+`POST /facturas` llama a `enriquecer_factura()` después de guardar el `doc`, y
+el resultado queda en `data/enriquecido/<id>.json` como un artefacto más, igual
+que `data/facturas/<id>.json`: se genera una vez y después sólo se lee
+(`leer_enriquecido`). Si falla, la factura se devuelve igual y
+`avisos_atributos()` dice qué faltó; ese aviso sale del archivo, así que
+sobrevive a un F5.
+
+Lo que sale de acá es una PROPUESTA por renglón. Se vuelve atributo de un
+producto sólo cuando el usuario confirma un producto nuevo (`confirmar.py`).
+
+Adentro de este módulo el contenido se llama `unidad`, como en el prompt
+medido; hacia afuera se llama `contenido` (`a_atributos`), porque `unidad` ya
+es la unidad de venta del renglón. No se renombra en el prompt: cambiaría la
+clave del caché y lo que midió `scripts/atributos.py`.
+
+`openai` se importa adentro de `_llamar()` y de `api.get_client`, no arriba:
+importar esto no exige el SDK ni la key, y los tests de las funciones puras
+corren sin red.
 
 Lotes
 -----
@@ -26,16 +42,10 @@ devolvió `id: 2` en un lote de ids 0 y 1. Por eso `validar_lote` exige que
 cada id vuelva exactamente una vez, y los que no vuelven bien se piden de a
 uno. Un lote de 1 es el caso individual: no hay dos prompts.
 
-Lo que la Gemini API acepta para Gemma (probado el 2026-09-23)
----------------------------------------------------------------
-- `response_schema` con `types.Schema` sí. `response_json_schema` (JSON
-  Schema estándar) da 500 siempre, en menos de un segundo.
-- El esquema no se respeta del todo: una vez apareció un ```` ``` ```` suelto
-  después del JSON. Por eso se parsea con `api.extraer_json` y no con
-  `json.loads`.
-- El razonamiento no se puede apagar: `thinking_budget` y `thinking_level`
-  dan 400/500. Con el esquema puesto no reporta tokens de razonamiento, pero
-  una llamada igual tarda 20-40 s.
+La salida estructurada va por `response_format` con JSON Schema; en NVIDIA
+`nvext.guided_json` da 400. Igual se parsea con `api.extraer_json` y no con
+`json.loads`, que aguanta ruido alrededor del JSON si el esquema no se respeta
+del todo.
 
 Como `llm/extraccion.py`, se guarda la respuesta CRUDA de cada llamada en
 `data/enriquecido/crudo/` y el parseo corre sobre ese caché. La clave del
@@ -45,7 +55,6 @@ tampoco las borra.
 
 from __future__ import annotations
 
-import functools
 import hashlib
 import json
 import os
@@ -53,17 +62,23 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from api import extraer_json
+# `.entorno` ANTES que `api`: los dos vuelcan un `.env` sin pisar lo ya
+# seteado, y el de stock tiene que ganar. Importa ahora que el server también
+# carga este módulo.
+from .entorno import DIR_DATOS  # noqa: I001
+
+from api import extraer_json, get_client
 from nucleo.texto import clave
 
-from .entorno import DIR_DATOS
 from .subidas import leer_extraccion
 
-__all__ = ["MODELO_ENRIQUECER", "DIR_ENRIQUECIDO", "REGLAS", "EJEMPLOS",
-           "UNIDADES", "NULOS", "partir", "validar_lote", "pedir_lote",
-           "enriquecer", "enriquecer_factura"]
+__all__ = ["MODELO_ENRIQUECER", "EXTRA", "DIR_ENRIQUECIDO", "REGLAS", "EJEMPLOS",
+           "UNIDADES", "UNIDADES_VALIDAS", "NULOS", "partir", "validar_lote",
+           "pedir_lote", "enriquecer", "enriquecer_factura", "leer_enriquecido",
+           "a_atributos", "UNIDADES_CONTABLES", "sugerir_factor",
+           "avisos_atributos"]
 
-MODELO_ENRIQUECER = os.environ.get("MODELO_ENRIQUECER", "gemma-4-31b-it")
+MODELO_ENRIQUECER = os.environ.get("MODELO_ENRIQUECER", "google/gemma-4-31b-it")
 DIR_ENRIQUECIDO = DIR_DATOS / "enriquecido"
 DIR_CRUDO = DIR_ENRIQUECIDO / "crudo"
 LOTE = 10
@@ -116,22 +131,21 @@ EJEMPLOS = [
 UNIDADES_VALIDAS = ["ml", "cc", "g", "kg", "l", "m", "hojas", "u"]
 
 
-def _esquema():
-    """El esquema en `types.Schema`, el único formato que Gemma acepta acá."""
-    from google.genai import types
-
-    S, T = types.Schema, types.Type
-    renglon = S(type=T.OBJECT, required=["id", *CAMPOS], properties={
-        "id": S(type=T.INTEGER),
-        "tipo": S(type=T.STRING),
-        "marca": S(type=T.STRING, nullable=True),
-        "color": S(type=T.STRING, nullable=True),
-        "unidad": S(type=T.OBJECT, nullable=True, required=["valor", "unidad"],
-                    properties={"valor": S(type=T.NUMBER),
-                                "unidad": S(type=T.STRING, enum=UNIDADES_VALIDAS)}),
-    })
-    return S(type=T.OBJECT, required=["renglones"],
-             properties={"renglones": S(type=T.ARRAY, items=renglon)})
+ESQUEMA = {
+    "type": "object", "required": ["renglones"],
+    "properties": {"renglones": {"type": "array", "items": {
+        "type": "object", "required": ["id", *CAMPOS],
+        "properties": {
+            "id": {"type": "integer"},
+            "tipo": {"type": "string"},
+            "marca": {"type": ["string", "null"]},
+            "color": {"type": ["string", "null"]},
+            "unidad": {"type": ["object", "null"], "required": ["valor", "unidad"],
+                       "properties": {"valor": {"type": "number"},
+                                      "unidad": {"enum": UNIDADES_VALIDAS}}},
+        },
+    }}},
+}
 
 
 def _entrada(renglones: list[dict]) -> str:
@@ -139,14 +153,15 @@ def _entrada(renglones: list[dict]) -> str:
                       ensure_ascii=False)
 
 
-def _contenidos(renglones: list[dict]) -> list[dict]:
-    """Los tres ejemplos como un turno resuelto, y después el lote."""
+def _mensajes(renglones: list[dict]) -> list[dict]:
+    """El sistema, los tres ejemplos como un turno resuelto, y después el lote."""
     ejemplo_in = [{"id": i, "descripcion": d} for i, (d, _) in enumerate(EJEMPLOS)]
     ejemplo_out = {"renglones": [{"id": i, **s} for i, (_, s) in enumerate(EJEMPLOS)]}
     return [
-        {"role": "user", "parts": [{"text": json.dumps(ejemplo_in, ensure_ascii=False)}]},
-        {"role": "model", "parts": [{"text": json.dumps(ejemplo_out, ensure_ascii=False)}]},
-        {"role": "user", "parts": [{"text": _entrada(renglones)}]},
+        {"role": "system", "content": SISTEMA},
+        {"role": "user", "content": json.dumps(ejemplo_in, ensure_ascii=False)},
+        {"role": "assistant", "content": json.dumps(ejemplo_out, ensure_ascii=False)},
+        {"role": "user", "content": _entrada(renglones)},
     ]
 
 
@@ -244,13 +259,47 @@ def validar_lote(ids: list[int], crudo: str | None) -> tuple[dict[int, dict], li
 # La llamada
 # --------------------------------------------------------------------------
 
-@functools.lru_cache(maxsize=1)
-def _cliente():
-    from google import genai
-    from google.genai import types
+class _FalloAPI(Exception):
+    """Un error de la API con el código HTTP, o None si fue un timeout o una
+    conexión caída."""
 
-    # El SDK lee GEMINI_API_KEY del entorno, que `entorno` ya volcó del `.env`.
-    return genai.Client(http_options=types.HttpOptions(timeout=180_000))
+    def __init__(self, codigo: int | None, mensaje: str):
+        super().__init__(mensaje)
+        self.codigo = codigo
+
+
+# Lo propio de cada modelo. Nemotron razona en texto plano ANTES del JSON: sin
+# apagarlo gastó los 1024 tokens pensando y no llegó a contestar. GLM razona
+# aparte (`reasoning_content`) pero contra el mismo `max_tokens`: con el
+# razonamiento prendido cortó los lotes vacíos o a la mitad, y un renglón
+# suelto tardó 55 s contra 8 s apagado.
+_SIN_RAZONAR = {"chat_template_kwargs": {"enable_thinking": False}}
+EXTRA = {"nvidia/nemotron-3.5-lightning-30b-a3b": _SIN_RAZONAR,
+         "z-ai/glm-5.3-flash": _SIN_RAZONAR}
+
+
+def _llamar(renglones: list[dict], modelo: str) -> tuple[str | None, dict | None]:
+    import openai
+
+    # Gemma tardó ~66 s por renglón suelto en `scripts/atributos.py`: un lote
+    # de 10 necesita más margen que los 150 s de allá.
+    cliente = get_client().with_options(timeout=300, max_retries=0)
+    try:
+        r = cliente.chat.completions.create(
+            model=modelo, messages=_mensajes(renglones), temperature=0,
+            max_tokens=200 + 100 * len(renglones),
+            response_format={"type": "json_schema", "json_schema": {
+                "name": "renglones", "schema": ESQUEMA, "strict": True}},
+            extra_body=EXTRA.get(modelo))
+    except openai.APIStatusError as e:
+        raise _FalloAPI(e.status_code, str(e)) from e
+    except openai.APIConnectionError as e:          # incluye el timeout
+        raise _FalloAPI(None, f"{type(e).__name__}: {e}") from e
+    uso = r.usage
+    detalle = uso and uso.completion_tokens_details
+    return r.choices[0].message.content, ({
+        "entrada": uso.prompt_tokens, "salida": uso.completion_tokens,
+        "razonamiento": detalle and detalle.reasoning_tokens} if uso else None)
 
 
 def _ruta_crudo(renglones: list[dict], modelo: str) -> Path:
@@ -264,36 +313,27 @@ def pedir_lote(renglones: list[dict], modelo: str = MODELO_ENRIQUECER,
     """Una llamada para `renglones` (`[{"id", "descripcion"}]`) → el sobre crudo.
 
     Del caché si ya se pidió exactamente este lote con este prompt. Reintenta
-    429 y 5xx con espera creciente —en la prueba de humo hubo un 503 "high
-    demand"—; un 4xx es un pedido mal armado y no se reintenta.
+    429, 5xx y timeouts con espera creciente —en la prueba de humo hubo un 503
+    "high demand"—; un 4xx es un pedido mal armado y no se reintenta.
     """
     ruta = _ruta_crudo(renglones, modelo)
     if ruta.exists() and not refrescar:
         return {**json.loads(ruta.read_text(encoding="utf-8")), "cache": True}
 
-    from google.genai import errors, types
-
-    config = types.GenerateContentConfig(
-        system_instruction=SISTEMA, temperature=0,
-        response_mime_type="application/json", response_schema=_esquema())
     error = None
     for intento in range(1, reintentos + 2):
         t0 = time.time()
         try:
-            r = _cliente().models.generate_content(
-                model=modelo, contents=_contenidos(renglones), config=config)
-        except errors.APIError as e:
-            error = f"{e.code} {str(e)[:200]}"
-            if e.code == 429 or e.code >= 500:
+            crudo, tokens = _llamar(renglones, modelo)
+        except _FalloAPI as e:
+            error = f"{e.codigo} {str(e)[:200]}"
+            if e.codigo is None or e.codigo == 429 or e.codigo >= 500:
                 time.sleep(5 * intento ** 2)
                 continue
             break
-        uso = r.usage_metadata
         sobre = {
             "modelo": modelo, "entrada": renglones, "intentos": intento,
-            "latencia_s": round(time.time() - t0, 2), "crudo": r.text,
-            "tokens": {"entrada": uso.prompt_token_count, "salida": uso.candidates_token_count,
-                       "razonamiento": uso.thoughts_token_count} if uso else None,
+            "latencia_s": round(time.time() - t0, 2), "crudo": crudo, "tokens": tokens,
             "fecha": datetime.now().astimezone().isoformat(timespec="seconds"),
         }
         ruta.parent.mkdir(parents=True, exist_ok=True)
@@ -369,9 +409,16 @@ def enriquecer_factura(id_subida: str, lote: int = LOTE, modelo: str = MODELO_EN
                        refrescar: bool = False) -> Path:
     """Una factura ya procesada → `data/enriquecido/<id>.json`.
 
+    Con otro modelo que el default va a `<id>__<modelo>.json`, al lado: así
+    las corridas de dos modelos sobre una misma factura se pueden comparar y
+    ninguna pisa a la otra.
+
     Lee el `doc` con `subidas.leer_extraccion`, que no importa `llm`. No toca
-    `data/facturas/`, ni la base, ni `producto`: escribir ahí es el paso de
-    integración, que todavía no se decidió.
+    `data/facturas/`, ni la base, ni `producto`: a `producto` llega recién
+    cuando el usuario confirma, y como él lo dejó.
+
+    Cada renglón lleva `resuelto`: sin eso, uno que el modelo no devolvió
+    quedaría igual que uno al que no le encontró nada, todo en null.
     """
     factura = leer_extraccion(id_subida)
     if factura is None:
@@ -380,13 +427,87 @@ def enriquecer_factura(id_subida: str, lote: int = LOTE, modelo: str = MODELO_EN
     res = enriquecer([it.get("descripcion") for it in items], lote, modelo, refrescar)
 
     DIR_ENRIQUECIDO.mkdir(parents=True, exist_ok=True)
-    destino = DIR_ENRIQUECIDO / f"{id_subida}.json"
+    nombre = id_subida if modelo == MODELO_ENRIQUECER else f"{id_subida}__{modelo.replace('/', '_')}"
+    destino = DIR_ENRIQUECIDO / f"{nombre}.json"
     destino.write_text(json.dumps({
         "id": id_subida, "modelo": modelo, "lote": lote,
         "fecha": datetime.now().astimezone().isoformat(timespec="seconds"),
         "renglones": [{"fila": i, "descripcion": it.get("descripcion"),
+                       "resuelto": attrs is not None,
                        **(attrs or dict.fromkeys(CAMPOS))}
                       for i, (it, attrs) in enumerate(zip(items, res["renglones"]))],
         "avisos": res["avisos"], "stats": res["stats"],
     }, ensure_ascii=False, indent=2), encoding="utf-8")
     return destino
+
+
+def leer_enriquecido(id_subida: str) -> dict | None:
+    """El `data/enriquecido/<id>.json` del modelo por defecto, o `None`."""
+    ruta = DIR_ENRIQUECIDO / f"{id_subida}.json"
+    if not ruta.is_file():
+        return None
+    return json.loads(ruta.read_text(encoding="utf-8"))
+
+
+def a_atributos(renglon: dict | None) -> dict | None:
+    """Un renglón de `data/enriquecido/` → `{tipo, marca, color, contenido}`.
+
+    Es el borde entre el nombre de adentro (`unidad`, el del prompt) y el de
+    afuera (`contenido`). `None` si el renglón no se resolvió: no hay
+    propuesta, que no es lo mismo que una propuesta toda en null.
+    """
+    if not renglon or not renglon.get("resuelto"):
+        return None
+    contenido = renglon.get("unidad")
+    if contenido and not contenido.get("valor", 0) > 0:
+        contenido = None            # `esquemas.Contenido` exige valor > 0
+    return {"tipo": renglon.get("tipo"), "marca": renglon.get("marca"),
+            "color": renglon.get("color"), "contenido": contenido}
+
+
+# Las unidades de `contenido` que cuentan cosas que se pueden vender de a una.
+# Gramos, mililitros o metros describen cuánto trae el envase, no cuántos
+# envases hay adentro.
+UNIDADES_CONTABLES = ("u", "hojas")
+
+
+def sugerir_factor(atributos: dict | None) -> int | None:
+    """El factor que el contenido SUGIERE para el renglón, o `None`.
+
+    `X 100 UND` → 100, `X 20 HJ` → 20. Es sólo una sugerencia, y la pantalla la
+    ofrece sin aplicarla: el mismo `X 48 HJS` es un cuaderno que se vende
+    entero, y el contenido no dice cuál de los dos casos es. Decide el usuario,
+    y lo que decide queda en el alias (`alias.factor`).
+
+    `None` si no hay contenido, si la unidad no cuenta cosas, o si el valor no
+    es un entero mayor a 1: el factor es entero, y ×1 no es una sugerencia.
+    """
+    contenido = (atributos or {}).get("contenido") or {}
+    valor = contenido.get("valor")
+    if contenido.get("unidad") not in UNIDADES_CONTABLES or valor is None:
+        return None
+    if valor != int(valor) or valor <= 1:
+        return None
+    return int(valor)
+
+
+def avisos_atributos(id_subida: str) -> list[str]:
+    """Lo que el usuario tiene que saber de los atributos de esta factura.
+
+    Sale del archivo y no de la excepción del POST, así que el GET lo repite
+    igual: el aviso sigue ahí después de recargar la página.
+    """
+    factura = leer_extraccion(id_subida)
+    if factura is None or not factura["doc"]["items"]:
+        return []
+    enriquecido = leer_enriquecido(id_subida)
+    if enriquecido is None:
+        return ["No logramos generar los atributos de esta factura: completalos "
+                "a mano al confirmar los productos nuevos."]
+    faltan = [r for r in enriquecido["renglones"]
+              if r.get("descripcion") and not r.get("resuelto")]
+    if faltan:
+        return [f"No logramos generar los atributos de {len(faltan)} "
+                f"renglón{'es' if len(faltan) > 1 else ''}: completalos a mano "
+                f"al confirmar si son productos nuevos."]
+    return []

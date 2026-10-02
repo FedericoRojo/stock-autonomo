@@ -108,7 +108,7 @@ _CANDIDATOS = """
 """
 
 _POR_ALIAS = """
-    SELECT p.id AS producto_id, p.nombre
+    SELECT p.id AS producto_id, p.nombre, a.factor
       FROM alias a JOIN producto p ON p.id = a.producto_id
      WHERE a.proveedor_id = %s AND a.codigo = %s
 """
@@ -170,11 +170,17 @@ def buscar(consulta: str, proveedor_id: int | None = None,
            codigo: str | None = None, k: int = 5,
            pesos: dict[str, float] = PESOS,
            umbral_trgm: float = UMBRAL_TRGM, cx=None) -> dict:
-    """La cascada entera. Devuelve `{"via_alias": bool, "candidatos": [...]}`.
+    """La cascada entera. Devuelve
+    `{"via_alias": bool, "factor": int | None, "candidatos": [...]}`.
 
     Con `proveedor_id` y `codigo` intenta primero el alias exacto; si está,
     ése es el único candidato y el texto no se mira. Si no está —o no vinieron—
     se buscan candidatos por texto y se puntúan con texto y números.
+
+    `factor` es el del alias (`alias.factor`), y `None` cuando no resolvió por
+    alias: sin alias no hay un factor aprendido, y proponer uno es cosa de la
+    pantalla. Va afuera de `candidatos` a propósito: la lista es lo que se
+    guarda en `busqueda`, y el factor no es una señal del ranking.
 
     Puede devolver menos de `k`, o ninguno: si el texto no propone nada, no
     se rellena.
@@ -192,7 +198,7 @@ def buscar(consulta: str, proveedor_id: int | None = None,
         with transaccion(cx) as cx_:
             fila = cx_.execute(_POR_ALIAS, (proveedor_id, codigo)).fetchone()
         if fila is not None:
-            return {"via_alias": True, "candidatos": [{
+            return {"via_alias": True, "factor": fila["factor"], "candidatos": [{
                 "producto_id": fila["producto_id"], "nombre": fila["nombre"],
                 "trgm": None, "fts": None, "jaccard_num": None, "score": None,
                 "via": ["alias"], "rank": 1,
@@ -200,10 +206,11 @@ def buscar(consulta: str, proveedor_id: int | None = None,
 
     norm, nums = normalizar(consulta), numeros(consulta)
     if not norm:
-        return {"via_alias": False, "candidatos": []}
+        return {"via_alias": False, "factor": None, "candidatos": []}
 
     filas = filas_crudas(norm, umbral_trgm, cx)
-    return {"via_alias": False, "candidatos": combinar(filas, nums, pesos)[:k]}
+    return {"via_alias": False, "factor": None,
+            "candidatos": combinar(filas, nums, pesos)[:k]}
 
 
 def filas_crudas(norm: str, umbral_trgm: float = UMBRAL_TRGM,

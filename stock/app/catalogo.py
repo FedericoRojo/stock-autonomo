@@ -32,7 +32,8 @@ from .db import conexion, transaccion
 from .normalizar import normalizar, numeros
 
 __all__ = ["ProveedorDuplicado", "listar", "crear", "por_id",
-           "crear_producto", "producto_por_id", "vincular", "reasignar"]
+           "crear_producto", "fijar_alias_texto", "atributos_de",
+           "producto_por_id", "vincular", "reasignar"]
 
 
 class ProveedorDuplicado(Exception):
@@ -113,7 +114,16 @@ def por_id(proveedor_id: int) -> dict | None:
 # producto
 # ---------------------------------------------------------------------------
 
-def crear_producto(nombre: str, cx=None) -> dict:
+def _texto(v) -> str | None:
+    """Un atributo de texto como se guarda: sin espacios de más, vacío → NULL."""
+    if not isinstance(v, str):
+        return None
+    v = " ".join(v.split())
+    return v or None
+
+
+def crear_producto(nombre: str, atributos: dict | None = None,
+                   origen: str | None = None, cx=None) -> dict:
     """Un producto nuevo a partir de su nombre. Devuelve la fila.
 
     Es la única puerta de entrada a `producto`, y ésa es la razón de que exista:
@@ -126,6 +136,11 @@ def crear_producto(nombre: str, cx=None) -> dict:
     productos: decidir si un renglón es un producto que ya existe es trabajo de
     `buscar()` y del usuario en la pantalla, no de un INSERT.
 
+    `atributos` es `{tipo, marca, color, contenido: {valor, unidad} | None}`,
+    ya validado (`esquemas.Atributos` o el seed). `origen` dice quién los
+    escribió ('confirmacion' o 'seed') y queda NULL si no vino ninguno: un
+    producto sin atributos no tiene de dónde haberlos sacado.
+
     `cx`: la conexión de quien llama, para entrar en su transacción. Ver
     `db.transaccion`. Sin `cx`, abre y commitea la suya.
     """
@@ -133,13 +148,80 @@ def crear_producto(nombre: str, cx=None) -> dict:
     if not normalizar(nombre):
         raise ValueError("el nombre tiene que tener al menos una letra o dígito")
 
+    a = atributos or {}
+    contenido = a.get("contenido") or {}
+    fila = {
+        "tipo": _texto(a.get("tipo")), "marca": _texto(a.get("marca")),
+        "color": _texto(a.get("color")),
+        "contenido_valor": contenido.get("valor"),
+        "contenido_unidad": contenido.get("unidad"),
+    }
+    fila["atributos_origen"] = origen if any(
+        v is not None for v in fila.values()) else None
+
     with transaccion(cx) as cx:
         return cx.execute(
-            "INSERT INTO producto (nombre, nombre_norm, numeros) "
-            "VALUES (%s, %s, %s) "
+            "INSERT INTO producto (nombre, nombre_norm, numeros, tipo, marca, "
+            "color, contenido_valor, contenido_unidad, atributos_origen) "
+            "VALUES (%(nombre)s, %(norm)s, %(numeros)s, %(tipo)s, %(marca)s, "
+            "%(color)s, %(contenido_valor)s, %(contenido_unidad)s, "
+            "%(atributos_origen)s) "
             "RETURNING id, nombre, nombre_norm, numeros, stock, creado",
-            (nombre, normalizar(nombre), numeros(nombre)),
+            {"nombre": nombre, "norm": normalizar(nombre),
+             "numeros": numeros(nombre), **fila},
         ).fetchone()
+
+
+def fijar_alias_texto(producto_id: int, alias: list[str], cx=None) -> None:
+    """Los nombres coloquiales del producto, y el `texto_busqueda` que sale de ellos.
+
+    `alias_texto` es lo que el cliente dice y la factura no ("plasticola").
+    `texto_busqueda` es `normalizar(nombre + marca + alias)`, y es lo que lee
+    la columna generada `fts`: con eso el full-text encuentra "plasticola".
+    Se calcula acá y no en SQL por la misma regla que `nombre_norm`: una sola
+    `normalizar()` para lo guardado y para la consulta.
+
+    OJO: `fts` lo usa también `buscar()` para las facturas, así que esto le
+    cambia el índice a las dos búsquedas. Medido con `scripts.evaluar` antes y
+    después de sembrar los alias (etapa 1.1).
+    """
+    alias = [a for a in (_texto(x) for x in alias) if a]
+    with transaccion(cx) as cx:
+        fila = cx.execute("SELECT nombre, marca FROM producto WHERE id = %s",
+                          (producto_id,)).fetchone()
+        if fila is None:
+            raise LookupError(f"no hay un producto con id {producto_id}")
+        texto = normalizar(" ".join([fila["nombre"], fila["marca"] or "", *alias]))
+        cx.execute("UPDATE producto SET alias_texto = %s, texto_busqueda = %s, "
+                   "actualizado = now() WHERE id = %s",
+                   (alias, texto, producto_id))
+
+
+def atributos_de(ids: list[int], cx=None) -> dict[int, dict | None]:
+    """`producto_id → {tipo, marca, color, contenido}` para una lista de ids.
+
+    `None` para un producto que no tiene ninguno. Una sola consulta para
+    todos los candidatos de una factura: es lo que se agrega a lo que devolvió
+    `buscar()` sin meterlo en `buscar()`, que no los usa para ordenar ni los
+    tiene que llevar al log.
+    """
+    if not ids:
+        return {}
+    with transaccion(cx) as cx:
+        filas = cx.execute(
+            "SELECT id, tipo, marca, color, contenido_valor, contenido_unidad "
+            "FROM producto WHERE id = ANY(%s)",
+            (list(set(ids)),),
+        ).fetchall()
+    salida = {}
+    for f in filas:
+        contenido = ({"valor": float(f["contenido_valor"]),
+                      "unidad": f["contenido_unidad"]}
+                     if f["contenido_valor"] is not None else None)
+        attrs = {"tipo": f["tipo"], "marca": f["marca"], "color": f["color"],
+                 "contenido": contenido}
+        salida[f["id"]] = attrs if any(v is not None for v in attrs.values()) else None
+    return salida
 
 
 def producto_por_id(producto_id: int, cx=None) -> dict | None:
@@ -153,12 +235,15 @@ def producto_por_id(producto_id: int, cx=None) -> dict | None:
 
 
 def vincular(proveedor_id: int, codigo: str, producto_id: int,
-             *, campo: str, origen: str, cx=None) -> None:
+             *, campo: str, origen: str, factor: int = 1, cx=None) -> None:
     """Escribe el alias `(proveedor, codigo) → producto`. Es la fila que aprende.
 
     `campo` dice de qué columna del renglón salió el código ('codigo' o
     'codigo_proveedor'); `origen`, quién lo escribió ('confirmacion' o 'seed').
     Ninguno de los dos se usa para buscar: existen para poder medir después.
+    `factor` es cuántas unidades de stock trae una unidad facturada con este
+    código (ver `alias.factor` en `schema.sql`). 1 por defecto: el seed no
+    sabe cómo se vende cada cosa.
 
     Si la clave ya existe, deja pasar el `UniqueViolation` de psycopg en vez de
     pisarla: que un código apunte a dos productos es exactamente la
@@ -167,21 +252,29 @@ def vincular(proveedor_id: int, codigo: str, producto_id: int,
     """
     with transaccion(cx) as cx:
         cx.execute(
-            "INSERT INTO alias (proveedor_id, codigo, producto_id, campo, origen) "
-            "VALUES (%s, %s, %s, %s, %s)",
-            (proveedor_id, codigo, producto_id, campo, origen),
+            "INSERT INTO alias (proveedor_id, codigo, producto_id, campo, origen, "
+            "factor) VALUES (%s, %s, %s, %s, %s, %s)",
+            (proveedor_id, codigo, producto_id, campo, origen, factor),
         )
 
 
 def reasignar(proveedor_id: int, codigo: str, producto_id: int,
-              *, campo: str, origen: str, cx=None) -> None:
-    """Un alias que ya existía pasa a apuntar a otro producto.
+              *, campo: str, origen: str, factor: int, cx=None) -> None:
+    """Un alias que ya existía cambia de producto, de factor, o de los dos.
 
-    Es lo que pasa cuando el paso 1 de `buscar()` resolvió por alias y el
-    usuario eligió otra cosa igual: el alias estaba mal, o el proveedor reusó
-    el código. El usuario que confirma mirando la pantalla tiene la última
-    palabra, y el alias lo sigue. `creado` se pisa porque es la fecha de esta
-    decisión, no de la anterior.
+    Otro producto es lo que pasa cuando el paso 1 de `buscar()` resolvió por
+    alias y el usuario eligió otra cosa igual: el alias estaba mal, o el
+    proveedor reusó el código. Otro factor, cuando el proveedor cambió el
+    envase. En los dos casos el usuario que confirma mirando la pantalla tiene
+    la última palabra, y el alias lo sigue. `creado` se pisa porque es la fecha
+    de esta decisión, no de la anterior.
+
+    `factor` es obligatorio acá y no en `vincular`: con un default, quien
+    reasignara el producto sin pensar en el factor lo devolvería a 1 en
+    silencio.
+
+    Cambiar el factor no toca el stock: lo que ya entró, entró con el factor
+    de su momento, y queda escrito en su `renglon_factura`.
 
     Es un UPDATE aparte y no un `ON CONFLICT DO UPDATE` en `vincular` para que
     pisar un alias sea siempre una decisión de quien llama, nunca un efecto
@@ -190,6 +283,7 @@ def reasignar(proveedor_id: int, codigo: str, producto_id: int,
     with transaccion(cx) as cx:
         cx.execute(
             "UPDATE alias SET producto_id = %s, campo = %s, origen = %s, "
-            "creado = now() WHERE proveedor_id = %s AND codigo = %s",
-            (producto_id, campo, origen, proveedor_id, codigo),
+            "factor = %s, creado = now() "
+            "WHERE proveedor_id = %s AND codigo = %s",
+            (producto_id, campo, origen, factor, proveedor_id, codigo),
         )
