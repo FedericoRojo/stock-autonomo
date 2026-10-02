@@ -1,4 +1,4 @@
-"""Tests de `app/buscar.py`.
+"""Tests de `app/catalogo/buscar.py`.
 
 Dos partes. `jaccard` y `combinar` son puras y corren siempre. El resto va
 contra la base con el catálogo sembrado (`scripts.db reset` +

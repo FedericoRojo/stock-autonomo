@@ -31,7 +31,7 @@ escribe:
 
 Los atributos (tipo, marca, color, contenido) salen de
 `imagenes/atributos_catalogo.json`, anotado a mano con las mismas reglas que
-el prompt de `app/enriquecer.py` y revisado antes de entrar. Se buscan por la
+el prompt de `app/facturas/enriquecer.py` y revisado antes de entrar. Se buscan por la
 descripción exacta y se guardan con `atributos_origen='seed'`. Sin el archivo,
 o sin una entrada, el producto se siembra igual, sin atributos: el seed no
 llama a ningún modelo y sigue corriendo sin red.

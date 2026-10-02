@@ -8,7 +8,7 @@ catálogo (`scripts.catalogo`): los productos que crea `confirmar()` quedan sin
 embedding hasta la próxima corrida. Automatizarlo es para más adelante; hoy la
 búsqueda por embeddings simplemente no los ve, y la léxica sí.
 
-El texto de cada producto es `texto_producto()` de `app/embeddings.py` (nombre,
+El texto de cada producto es `texto_producto()` de `app/conversacion/embeddings.py` (nombre,
 tipo, marca y alias), así que después de cambiar alias hay que correr esto de
 nuevo: el caché es por texto, y un texto nuevo es un pedido nuevo.
 """

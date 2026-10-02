@@ -1,4 +1,4 @@
-"""Tests de `app/normalizar.py`. Corren sin base y sin Docker.
+"""Tests de `app/catalogo/normalizar.py`. Corren sin base y sin Docker.
 
 La pregunta que hacen no es "¿captura este formato?" sino **"¿estos dos
 productos quedan separados?"**. Es la que importa para el matching, y es la que

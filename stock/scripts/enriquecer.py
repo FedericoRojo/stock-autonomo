@@ -1,4 +1,4 @@
-"""enriquecer.py — corre `app.enriquecer` sobre facturas ya procesadas.
+"""enriquecer.py — corre `app.facturas.enriquecer` sobre facturas ya procesadas.
 
     python -m scripts.enriquecer 20260923-161623-3f0fd3
     python -m scripts.enriquecer 20260923-161623-3f0fd3 --lote 5

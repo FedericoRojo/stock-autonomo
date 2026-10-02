@@ -205,7 +205,7 @@ class Contenido(BaseModel):
 
     valor: float = Field(gt=0)
     unidad: Literal[tuple(UNIDADES_VALIDAS)] = Field(  # type: ignore[valid-type]
-        description="Una de `UNIDADES_VALIDAS` de `app/enriquecer.py`: la "
+        description="Una de `UNIDADES_VALIDAS` de `app/facturas/enriquecer.py`: la "
                     "misma lista que se le da al modelo.")
 
 

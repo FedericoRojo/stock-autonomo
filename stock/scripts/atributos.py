@@ -6,7 +6,7 @@
     python -m scripts.atributos --refrescar                     vuelve a llamar (CUESTA)
     python -m scripts.atributos --modo modulo --lote 10 \n        --verdad scripts/verdad/20260923-104604-22f6a8.json     otra verdad
 
-Es la medición de `app/enriquecer.py`: entra la `descripcion` tal cual la
+Es la medición de `app/facturas/enriquecer.py`: entra la `descripcion` tal cual la
 devolvió el pipeline B —con sus truncamientos— y se compara lo que sale contra
 `atributos_verdad.json`, al lado, o contra la que se pase con `--verdad` (las
 de facturas enteras viven en `scripts/verdad/<id>.json`). Cada campo de la
@@ -19,11 +19,11 @@ Dos modos, los dos por la API de NVIDIA y cada uno con su caché crudo:
 
     nvidia   un renglón por llamada. Es la primera corrida (nemotron contra
              gemma-4-31b); su caché está en `data/atributos/<modelo>/NN.json`.
-    modulo   `app.enriquecer.enriquecer` tal cual, con el `--lote` que se pida.
+    modulo   `app.facturas.enriquecer.enriquecer` tal cual, con el `--lote` que se pida.
              Su caché es el del módulo, `data/enriquecido/crudo/`. Así lo que
              se mide es exactamente lo que corre, no una copia.
 
-Las reglas y los ejemplos del prompt vienen de `app.enriquecer` en los dos
+Las reglas y los ejemplos del prompt vienen de `app.facturas.enriquecer` en los dos
 casos: lo único propio del modo `nvidia` es el encuadre de un solo renglón.
 """
 

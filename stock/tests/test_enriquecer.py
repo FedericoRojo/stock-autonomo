@@ -1,4 +1,4 @@
-"""Tests de `app/enriquecer.py`. Corren sin red y sin key.
+"""Tests de `app/facturas/enriquecer.py`. Corren sin red y sin key.
 
 Lo que se prueba es lo que no depende del modelo: que un lote desalineado no
 le asigne a un renglón los atributos de otro, que lo que falta se pida de a

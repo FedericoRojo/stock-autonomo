@@ -1,4 +1,4 @@
-"""Tests de `app/confirmar.py`. Contra la base, sin dejar rastro.
+"""Tests de `app/facturas/confirmar.py`. Contra la base, sin dejar rastro.
 
 Cada test abre su propia conexión, se la pasa a `confirmar(..., cx=cx)` y al
 final hace **rollback**. Es exactamente para lo que existe `db.transaccion`:

@@ -1,7 +1,7 @@
 """entorno.py — el .env de stock, las rutas y la URL de la base. Nada más.
 
 Es lo que `config.py` era antes de que existiera la base, menos el puente al
-pipeline. La separación existe por una razón concreta: `app/db.py` necesita
+pipeline. La separación existe por una razón concreta: `app/base/db.py` necesita
 `DATABASE_URL`, y mientras eso viviera en `config.py` —que termina con
 `from llm.pipeline import ...`— cualquier cosa que abriera una conexión
 cargaba también pandas, el pipeline entero y exigía el editable install de
@@ -90,7 +90,7 @@ TOPE_BYTES = int(os.environ.get("TOPE_BYTES", 15 * 1024 * 1024))
 # `localhost/postgres`— te conecta a una base que no es la tuya y el error
 # aparece recién cuando una query no encuentra una tabla.
 #
-# Vacía y no ausente: quien la necesita es `app/db.py`, y prefiere fallar al
+# Vacía y no ausente: quien la necesita es `app/base/db.py`, y prefiere fallar al
 # abrir la conexión, con un mensaje que nombra el `.env`, antes que acá y
 # tumbando el import de un módulo que también sirve para otras cosas.
 DATABASE_URL = os.environ.get("DATABASE_URL", "")

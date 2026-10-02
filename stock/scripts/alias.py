@@ -25,7 +25,7 @@ sembrado ni Docker.
 
 Lotes
 -----
-Como `app/enriquecer.py`: 10 productos por llamada, cada uno con su `id`. Un id
+Como `app/facturas/enriquecer.py`: 10 productos por llamada, cada uno con su `id`. Un id
 vale si vuelve exactamente una vez; los que no, se piden de a uno. La respuesta
 cruda de cada llamada queda en `data/alias/crudo/`, con el prompt en la clave:
 cambiar las reglas no reusa respuestas viejas.
@@ -38,7 +38,7 @@ import json
 import os
 import sys
 
-# `.entorno` antes que `api`, por el mismo motivo que en `app/enriquecer.py`.
+# `.entorno` antes que `api`, por el mismo motivo que en `app/facturas/enriquecer.py`.
 from app.base.entorno import DIR_DATOS  # noqa: I001
 
 from api import extraer_json

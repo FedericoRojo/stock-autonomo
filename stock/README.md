@@ -292,7 +292,7 @@ contenido es un cambio de una línea el día que moleste.
 
 ## Atributos (el enriquecimiento)
 
-`app/enriquecer.py` saca **tipo, marca, color y contenido** de cada renglón,
+`app/facturas/enriquecer.py` saca **tipo, marca, color y contenido** de cada renglón,
 con Gemma 4 31B (`google/gemma-4-31b-it`) por la API de NVIDIA, con la misma
 `NVIDIA_API_KEY` que el pipeline. En el flujo:
 
@@ -359,7 +359,7 @@ tamaño de lote— es `python -m scripts.atributos --modo modulo --lote 1
   hace falta mientras el reset esté a mano. Los archivos de `data/` sobreviven
   al reset, así que después la misma factura se vuelve a confirmar sin pagar
   otra llamada al modelo.
-- **Importar `app/db.py` arrastra el pipeline.** `db.py` toma `DATABASE_URL` de
+- **Importar `app/base/db.py` arrastra el pipeline.** `db.py` toma `DATABASE_URL` de
   `config.py`, y `config.py` termina importando `llm`. Consecuencia:
   `python -m scripts.db` crea de paso `data/subidas/` y `data/facturas/`, vuelca
   `tesis-facturas/.env` en el entorno y exige el editable install. No rompe nada
@@ -406,32 +406,59 @@ relación a llenar el top-k.
 ## Estructura
 
 ```
-app/entorno.py     el .env, las rutas y DATABASE_URL. No importa nada del
+app/
+  main.py          la app y los endpoints. `uvicorn app.main:app`.
+  esquemas.py      el contrato HTTP.
+
+  base/            lo que sirve a todos; no importa nada de los otros paquetes.
+    entorno.py     el .env, las rutas y DATABASE_URL. No importa nada del
                    proyecto ni crea directorios: la base, los scripts y el
                    banco lo usan sin cargar el pipeline.
-app/config.py      el puente al pipeline. EL ÚNICO que importa `llm`, y el
-                   import va al final del archivo a propósito:
-                   `llm/extraccion.py` lee DIR_CACHE_LLM en el cuerpo del
-                   módulo, así que la variable tiene que estar puesta antes.
-                   Sólo `main.py` lo importa.
-app/db.py          la conexión a Postgres, y nada más. No sabe de FastAPI.
-app/catalogo.py    las entidades durables. Hoy, proveedores. Funciones planas:
-                   el banco que va a medir la resolución las importa directo,
-                   sin levantar un server.
-app/normalizar.py  cómo se deja un texto para compararlo: `normalizar()` llena
+    db.py          la conexión a Postgres, y nada más. No sabe de FastAPI.
+    llm.py         una llamada a un LLM de NVIDIA que devuelve JSON, con caché
+                   y reintentos (`pedir_json`), y lo que comparten todos los
+                   que llaman a un modelo: MODELO_ENRIQUECER, EXTRA, `nulo`.
+
+  catalogo/        productos, proveedores y alias, y cómo se busca en ellos.
+    catalogo.py    las entidades durables. Funciones planas: el banco que
+                   mide la resolución las importa directo, sin levantar un
+                   server.
+    normalizar.py  cómo se deja un texto para compararlo: `normalizar()` llena
                    `nombre_norm`, `numeros()` llena `numeros`. Sin diccionario
                    del rubro ni regex por formato, a propósito: la consulta
                    pasa por las mismas dos funciones que lo guardado.
-app/buscar.py      la cascada: alias exacto → candidatos por trigramas (>= 0.4)
+    buscar.py      la cascada: alias exacto → candidatos por trigramas (>= 0.4)
                    o full-text (unión, nunca intersección) → puntaje con pesos
                    fijos en Python, números incluidos → top-k con las señales
-                   de cada uno, que puede ser menos de k. El
-                   puntaje va en Python para que la ablación sea poner un peso
-                   en cero.
-app/confirmar.py   el camino de escritura: renglón + producto nuevo + stock +
+                   de cada uno, que puede ser menos de k. El puntaje va en
+                   Python para que la ablación sea poner un peso en cero.
+
+  facturas/        el flujo de carga: subir, leer, enriquecer, confirmar.
+    subidas.py     bytes → archivos con nombre único. No sabe de FastAPI.
+    config.py      el puente al pipeline. EL ÚNICO que importa `llm` (el de
+                   tesis-facturas), y el import va al final del archivo a
+                   propósito: `llm/extraccion.py` lee DIR_CACHE_LLM en el
+                   cuerpo del módulo, así que la variable tiene que estar
+                   puesta antes. Sólo `main.py` lo importa.
+    enriquecer.py  tipo/marca/color/contenido por renglón, en lotes, con NVIDIA.
+                   Lo llama el POST; el SDK se carga adentro de la llamada.
+    confirmar.py   el camino de escritura: renglón + producto nuevo + stock +
                    alias + log, todo o nada en una transacción. Corre
                    `buscar()` de nuevo por renglón, en orden, para que el log
                    sea reproducible. Lo llama el endpoint y el banco.
+
+  conversacion/    la búsqueda para lo que escribe un cliente. Todavía sin
+                   endpoint: la usan los scripts de medición y los tests.
+    interpretar.py un mensaje → la lista de pedidos, sin el relleno (LLM).
+    embeddings.py  texto → vector con el modelo de embeddings de NVIDIA, con
+                   caché en data/embeddings/.
+    buscar_cliente.py  un pedido → candidatos: la búsqueda léxica de
+                   `catalogo/buscar.py` y la vectorial, fusionadas con RRF.
+    facetas.py     los candidatos de una consulta → en qué difieren.
+
+  Los imports van en un solo sentido: base ← catalogo ← facturas y
+  conversacion ← main/esquemas. facturas y conversacion no se importan entre sí.
+
 scripts/catalogo.py  siembra los 68 productos del ground truth. Aparte de reset.
 scripts/buscar.py  probar la búsqueda a mano y ver las señales.
 scripts/evaluar.py comparar variantes de pesos y umbral sobre el catálogo
@@ -443,13 +470,8 @@ scripts/banco.py   la curva de aprendizaje: el corpus dos veces (nuevo →
                    desde la tabla `busqueda`.
 scripts/perturbaciones.py  cómo se daña una descripción. Las mismas para los
                    tests y para el banco.
-app/enriquecer.py  tipo/marca/color/contenido por renglón, en lotes, con NVIDIA.
-                   Lo llama el POST; el SDK se carga adentro de la llamada.
 scripts/enriquecer.py  corre el enriquecimiento sobre facturas procesadas.
 scripts/atributos.py   lo mide contra atributos_verdad.json, por lote y modelo.
-app/subidas.py     bytes → archivos con nombre único. No sabe de FastAPI.
-app/esquemas.py    el contrato HTTP.
-app/main.py        la app y los endpoints.
 db/schema.sql      el esquema. La fuente de verdad, se lee de corrido.
 db/proveedores.json  el seed.
 scripts/db.py      reset / seed / check.

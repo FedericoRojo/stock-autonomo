@@ -1,19 +1,23 @@
 """app — el backend de stock.
 
 Recibe las hojas de una factura, las pasa por el pipeline B de
-`tesis-facturas` y devuelve el documento extraído. Los proveedores viven en
-Postgres; el catálogo de productos y la confirmación son lo que sigue.
+`tesis-facturas`, propone qué producto es cada renglón y guarda lo que el
+usuario confirma. Al lado, la búsqueda para lo que escribe un cliente.
 
-    entorno.py     el .env, las rutas y DATABASE_URL. No importa nada
-    config.py      el puente al pipeline: el único que importa `llm`
-    db.py          la conexión a Postgres
-    catalogo.py    las entidades durables: proveedores y productos
-    normalizar.py  cómo se deja un texto para compararlo: nombre_norm y numeros
-    buscar.py      de un texto a los productos que pueden ser, en orden
-    confirmar.py   el camino de escritura: renglón + alias + stock + log, todo o nada
-    subidas.py     los bytes que llegan → archivos en disco con nombre único
-    esquemas.py    el contrato HTTP
     main.py        la app y los endpoints
-    enriquecer.py  tipo, marca, color y unidad por renglón (NVIDIA). Aparte:
-                   nada de lo de arriba lo importa
+    esquemas.py    el contrato HTTP
+
+    base/          el entorno, la conexión a Postgres y la llamada a un LLM
+    catalogo/      productos, proveedores y alias, y la búsqueda de un renglón
+    facturas/      el flujo de carga: subir, leer, enriquecer, confirmar
+    conversacion/  interpretar un pedido, embeddings, búsqueda híbrida, facetas
+
+Los imports van en un solo sentido:
+
+    base  ←  catalogo  ←  facturas      ←  main, esquemas
+                       ←  conversacion
+
+`base` no importa nada de los otros paquetes, y `facturas` y `conversacion`
+no se importan entre sí. `conversacion` todavía no tiene endpoint: la usan
+los scripts de medición y los tests.
 """

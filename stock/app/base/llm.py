@@ -4,8 +4,8 @@
     sobre = pedir_json(mensajes, esquema, "pedidos", modelo, DIR_CRUDO, firma)
     sobre["crudo"]   # el texto que devolvió el modelo, o None si falló
 
-Es lo que `app/enriquecer.py` hace adentro de `pedir_lote`, sacado para los que
-vinieron después (`scripts/alias.py`, `app/interpretar.py`). `enriquecer` no lo
+Es lo que `app/facturas/enriquecer.py` hace adentro de `pedir_lote`, sacado para los que
+vinieron después (`scripts/alias.py`, `app/conversacion/interpretar.py`). `enriquecer` no lo
 usa a propósito: su clave de caché es la que midió `scripts/atributos.py`, y
 moverla invalidaría esas respuestas.
 

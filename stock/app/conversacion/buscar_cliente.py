@@ -9,7 +9,7 @@ factura— y sin tocarla: la carga de facturas y sus mediciones no cambian.
 
 Dos listas y una fusión
 -----------------------
-    léxica     `filas_crudas()` + `combinar()` de `app/buscar.py` sobre el
+    léxica     `filas_crudas()` + `combinar()` de `app/catalogo/buscar.py` sobre el
                texto normalizado: trigramas y full-text, que ahora también ve
                los alias de `texto_busqueda` ("plasticola").
     vectorial  coseno entre el embedding de la consulta (`query`) y el de cada

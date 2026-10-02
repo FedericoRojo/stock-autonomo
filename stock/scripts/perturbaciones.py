@@ -34,7 +34,7 @@ medir.
 Los dos toman un `salto` para que `scripts.evaluar` pueda esquivar colisiones:
 si `250` → `500` cae justo sobre un producto que existe, se prueba el salto
 siguiente. La lista de colores es conocimiento de la PRUEBA, no del sistema:
-`app/normalizar.py` sigue sin diccionarios del rubro.
+`app/catalogo/normalizar.py` sigue sin diccionarios del rubro.
 """
 
 from __future__ import annotations
