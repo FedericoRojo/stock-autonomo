@@ -15,8 +15,8 @@ from types import SimpleNamespace
 import pytest
 
 from app.base import llm
-from app.conversacion.beta import (MAX_LISTA, Beta, texto_lista, texto_no_tenemos,
-                                   texto_pregunta, texto_responder)
+from app.conversacion.beta import (MAX_LISTA, Beta, redactar_lista_de_opciones, redactar_no_tenemos,
+                                   redactar_pregunta_por_faceta, redactar_respuesta_con_disponibilidad)
 from app.conversacion.filtrar import SEPARADOR
 from app.conversacion.simulacion import validar_respuesta
 from scripts.simular import SISTEMAS, controles, elegir, nombre_sistema, preguntas
@@ -134,7 +134,7 @@ def test_de_dos_a_cuatro_se_lista():
     r = _turno(_beta({"cartulina verde": ["cartulina verde"]}), "cartulina verde")
     a = r["acciones"][0]
     assert a["accion"] == "listar" and a["opciones"] == [1, 2] and not r["termina"]
-    assert r["texto"] == texto_lista(["CARTULINA VERDE OSCURO", "CARTULINA VERDE PASTEL"])
+    assert r["texto"] == redactar_lista_de_opciones(["CARTULINA VERDE OSCURO", "CARTULINA VERDE PASTEL"])
 
 
 def test_cinco_o_mas_pregunta_la_faceta_que_mas_separa():
@@ -206,7 +206,7 @@ def test_una_pregunta_por_mensaje_y_lo_resuelto_va_junto():
     r = _turno(b, "m1")
     # goma: 1 → responde; cartulina (2) y birome (2) necesitan lista: va sólo la cartulina
     assert _acc(r) == [(0, "listar"), (2, "responder")]
-    assert b.pedidos[1].espera and not b.pedidos[1].le_dijiste
+    assert b.pedidos[1].esperando_turno and not b.pedidos[1].le_dijiste
 
 
 def test_el_que_espera_recibe_su_accion_aunque_no_lo_nombren():
@@ -224,7 +224,7 @@ def test_el_que_cambio_y_espera_no_se_pierde():
                "m3": [(0, "la pastel")]})
     _turno(b, "m1")                  # lista cartulinas; cuaderno espera
     _turno(b, "m2")                  # nada achica: lista cartulinas otra vez; cuaderno espera
-    assert b.pedidos[1].espera
+    assert b.pedidos[1].esperando_turno
     r = _turno(b, "m3")
     assert _acc(r) == [(0, "responder"), (1, "preguntar")]
 
@@ -309,7 +309,7 @@ def test_ningun_id_fuera_de_las_busquedas():
         convs.append({"rol": "sistema", "detalle": {"acciones": r["acciones"]}})
         for a in r["acciones"]:
             ids = [a.get("producto_id"), *(a.get("opciones") or [])]
-            assert {i for i in ids if i is not None} <= b.vistos
+            assert {i for i in ids if i is not None} <= b.ids_devueltos_por_busquedas
     assert controles({"turnos": convs}) == (0, 0)
 
 
@@ -342,10 +342,10 @@ def test_pasa_modelo_y_completar_uso():
 
 
 def test_plantillas():
-    assert texto_responder("39 | MOLDE ROSA.", True) == "Tengo MOLDE ROSA, disponible."
-    assert texto_no_tenemos("auriculares") == "No tenemos auriculares."
-    assert texto_lista(["A.", "B"]) == "Tengo estas opciones:\n1. A\n2. B\n¿Cuál querés?"
-    assert texto_pregunta("color", ["rojo", "azul"]) == "¿Qué color buscás? Tengo rojo, azul."
+    assert redactar_respuesta_con_disponibilidad("39 | MOLDE ROSA.", True) == "Tengo MOLDE ROSA, disponible."
+    assert redactar_no_tenemos("auriculares") == "No tenemos auriculares."
+    assert redactar_lista_de_opciones(["A.", "B"]) == "Tengo estas opciones:\n1. A\n2. B\n¿Cuál querés?"
+    assert redactar_pregunta_por_faceta("color", ["rojo", "azul"]) == "¿Qué color buscás? Tengo rojo, azul."
 
 
 # ---------------------------------------------------------------------------

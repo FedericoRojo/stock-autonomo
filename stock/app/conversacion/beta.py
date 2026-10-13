@@ -22,21 +22,31 @@ ya preguntadas y si está cerrado.
 
 Un turno
 --------
-1. Interpretar. Sin pedidos abiertos, `interpretar(mensaje)` —la llamada del
-   piso, con su caché—; con abiertos, `interpretar(mensaje, abiertos=…)` (5.3):
-   cada parte va a su pedido o abre uno nuevo.
-2. Filtrar (5.2) cada pedido que recibió algo, con su texto acumulado: sobre
-   sus candidatos guardados; si no tiene, o no queda ninguno, `buscar_pedido`
-   (top-10, la misma búsqueda que el piso y α) y el filtro sobre esos.
-3. La acción, por cantidad: 0 → `no_tenemos`; 1 → `responder`, con
-   `disponible = stock > 0`; 2 a 4 → `listar`; 5 o más → `preguntar` por la
-   faceta de menor `separacion()` entre las no preguntadas (5.1). Sin faceta
-   que separe, se listan los 4 primeros. `no_tenemos` y `responder` cierran el
-   pedido.
-4. Una pregunta por mensaje: todo lo resuelto va en este mensaje; de los que
-   necesitan pregunta o lista, sólo el de id más bajo. Los demás esperan sin
-   acción y la reciben en un turno siguiente, aunque el cliente no los nombre.
-5. El texto, por plantilla (`texto_*`), sin LLM.
+`__call__` es la lista de etapas, en orden; cada una es un método:
+
+1. `_repartir_mensaje_entre_pedidos`. Sin pedidos abiertos,
+   `interpretar(mensaje)` —la llamada del piso, con su caché—; con abiertos,
+   `interpretar(mensaje, abiertos=…)` (5.3): cada parte va a su pedido o abre
+   uno nuevo.
+2. `_actualizar_candidatos_del_pedido`, por cada pedido que recibió algo, con
+   su texto acumulado (5.2): filtra sus candidatos guardados; si no tiene, o
+   no encaja ninguno, `buscar_pedido` (top-10, la misma búsqueda que el piso y
+   α) y el filtro sobre esos.
+3. `_separar_pedidos_que_reciben_accion`: la acción sale de la cantidad de
+   candidatos, y la regla vive sólo en `decidir_accion_por_cantidad()`: 0 →
+   `no_tenemos`; 1 → `responder`; 2 a 4 → `listar`; 5 o más → `preguntar`.
+4. `_cerrar_pedidos_con_cero_o_un_candidato`: `no_tenemos` o `responder`, con
+   `disponible = stock > 0`, y el pedido se cierra.
+5. `_atender_al_primero_y_postergar_al_resto`. Una pregunta por mensaje: de
+   los que necesitan pregunta o lista, sólo el de id más bajo; los demás
+   esperan sin acción y la reciben en un turno siguiente, aunque el cliente no
+   los nombre. Se pregunta por la faceta de `elegir_faceta_que_mas_separa()`
+   (menor `separacion()` entre las no preguntadas, 5.1); sin faceta que separe,
+   se listan los 4 primeros.
+6. `_repetir_lo_pendiente_del_primer_abierto`, si no salió nada.
+7. `_armar_respuesta_del_turno`.
+El texto, por plantilla (`redactar_*`), sin LLM. Las acciones se arman en
+`_armar_accion_*`, que no cambian el estado: lo cambian las etapas.
 `termina` cuando todos los pedidos están cerrados.
 
 Bordes (decididos al explicar 5.4, 06/10/2026):
@@ -75,103 +85,153 @@ from .filtrar import filtrar, unir
 from .interpretar import interpretar
 from .simulacion import _stock, nombre_visible
 
-__all__ = ["MODELO_BETA", "K_BETA", "MAX_LISTA", "Beta", "Pedido", "texto_responder",
-           "texto_no_tenemos", "texto_lista", "texto_pregunta"]
+__all__ = ["MODELO_BETA", "K_BETA", "MAX_LISTA", "Beta", "Pedido", "RespuestaAlPedido",
+           "decidir_accion_por_cantidad", "elegir_faceta_que_mas_separa",
+           "redactar_respuesta_con_disponibilidad", "redactar_no_tenemos",
+           "redactar_lista_de_opciones", "redactar_pregunta_por_faceta"]
 
 MODELO_BETA = os.environ.get("MODELO_BETA", "groq:qwen/qwen3.8-27b")
 K_BETA = 10     # el top-k de la búsqueda, como el piso y α
 MAX_LISTA = 4   # de 2 a 4 se lista; con más se pregunta
 SLOTS = ("tipo", "marca", "color")
 CLASES = ("interpretar", "filtrar", "facetas")
+ACCIONES_QUE_CIERRAN = ("no_tenemos", "responder")
 
-_COLUMNAS = ("SELECT id AS producto_id, nombre, tipo, marca, color, contenido_valor, "
-             "contenido_unidad FROM producto WHERE id = ANY(%s)")
+_CONSULTA_PRODUCTOS_POR_ID = (
+    "SELECT id AS producto_id, nombre, tipo, marca, color, contenido_valor, "
+    "contenido_unidad FROM producto WHERE id = ANY(%s)")
 
 
-def _productos(ids: list[int], cx=None) -> dict[int, dict]:
+def _leer_productos_para_facetas(ids: list[int], conexion=None) -> dict[int, dict]:
     """Las filas de `producto` que mira `facetas()`, por id."""
-    with transaccion(cx) as cx_:
-        return {f["producto_id"]: dict(f) for f in cx_.execute(_COLUMNAS, (ids,)).fetchall()}
+    with transaccion(conexion) as conexion_abierta:
+        filas = conexion_abierta.execute(_CONSULTA_PRODUCTOS_POR_ID, (ids,)).fetchall()
+        return {fila["producto_id"]: dict(fila) for fila in filas}
 
 
 # ---------------------------------------------------------------------------
 # Plantillas
 # ---------------------------------------------------------------------------
 
-def texto_responder(nombre: str, disponible: bool) -> str:
-    n = nombre_visible(nombre)
-    return (f"Tengo {n}, disponible." if disponible
-            else f"Tengo {n}, pero está agotado en este momento.")
+def redactar_respuesta_con_disponibilidad(nombre: str, disponible: bool) -> str:
+    nombre_sin_codigo = nombre_visible(nombre)
+    return (f"Tengo {nombre_sin_codigo}, disponible." if disponible
+            else f"Tengo {nombre_sin_codigo}, pero está agotado en este momento.")
 
 
-def texto_no_tenemos(texto: str) -> str:
+def redactar_no_tenemos(texto: str) -> str:
     return f"No tenemos {texto}."
 
 
-def texto_lista(nombres: list[str]) -> str:
-    filas = "\n".join(f"{i}. {nombre_visible(n)}" for i, n in enumerate(nombres, 1))
+def redactar_lista_de_opciones(nombres: list[str]) -> str:
+    filas = "\n".join(f"{numero}. {nombre_visible(nombre)}"
+                      for numero, nombre in enumerate(nombres, 1))
     return f"Tengo estas opciones:\n{filas}\n¿Cuál querés?"
 
 
-def texto_pregunta(faceta: str, valores: list[str]) -> str:
+def redactar_pregunta_por_faceta(faceta: str, valores: list[str]) -> str:
     return f"¿Qué {faceta} buscás? Tengo {', '.join(valores)}."
+
+
+# ---------------------------------------------------------------------------
+# La política: puras, sin LLM ni base
+# ---------------------------------------------------------------------------
+
+def decidir_accion_por_cantidad(cantidad_de_candidatos: int) -> str:
+    """0 → no_tenemos · 1 → responder · 2 a MAX_LISTA → listar · más → preguntar."""
+    if cantidad_de_candidatos == 0:
+        return "no_tenemos"
+    if cantidad_de_candidatos == 1:
+        return "responder"
+    if cantidad_de_candidatos <= MAX_LISTA:
+        return "listar"
+    return "preguntar"
+
+
+def elegir_faceta_que_mas_separa(facetas_de_los_candidatos: list[dict],
+                                 facetas_preguntadas: list[str],
+                                 cantidad_de_candidatos: int) -> dict | None:
+    """La de menor `separacion()` entre las no preguntadas que dejan menos
+    candidatos que los que hay; la primera si empatan. None si ninguna sirve."""
+    separacion_de_las_que_separan = []
+    for faceta in facetas_de_los_candidatos:
+        if faceta["nombre"] in facetas_preguntadas:
+            continue
+        separacion_de_la_faceta = separacion(faceta["valores"])
+        if separacion_de_la_faceta < cantidad_de_candidatos:
+            separacion_de_las_que_separan.append((separacion_de_la_faceta, faceta))
+    if not separacion_de_las_que_separan:
+        return None
+    return min(separacion_de_las_que_separan, key=lambda par: par[0])[1]
+
+
+def _conservar_candidatos_con_ids(candidatos: list[dict], ids: list[int]) -> list[dict]:
+    ids_a_conservar = set(ids)
+    return [candidato for candidato in candidatos if candidato["producto_id"] in ids_a_conservar]
 
 
 # ---------------------------------------------------------------------------
 # El estado
 # ---------------------------------------------------------------------------
 
-@dataclass
+@dataclass(eq=False)   # dos pedidos son el mismo sólo si son el mismo objeto
 class Pedido:
     id: int
-    textos: list[str]
+    textos_del_cliente: list[str]
     slots: dict = field(default_factory=lambda: dict.fromkeys(SLOTS))
     candidatos: list[dict] = field(default_factory=list)   # [{producto_id, nombre}]
     le_dijiste: str | None = None
-    ultima: dict | None = None        # la acción que produjo `le_dijiste`
-    preguntadas: list[str] = field(default_factory=list)
-    espera: bool = False              # necesita pregunta o lista y le tocó a otro
+    ultima_accion_mostrada: dict | None = None    # la acción que produjo `le_dijiste`
+    facetas_preguntadas: list[str] = field(default_factory=list)
+    esperando_turno: bool = False   # necesita pregunta o lista y le tocó a otro
     cerrado: bool = False
 
     @property
     def texto(self) -> str:
-        return unir(self.textos)
+        return unir(self.textos_del_cliente)
 
     def sumar(self, parte: dict) -> None:
-        self.textos.append(parte["texto"])
-        for k in SLOTS:
-            self.slots[k] = parte.get(k) or self.slots[k]
+        self.textos_del_cliente.append(parte["texto"])
+        for slot in SLOTS:
+            self.slots[slot] = parte.get(slot) or self.slots[slot]
 
-    def ids(self) -> list[int]:
-        return [c["producto_id"] for c in self.candidatos]
+    def ids_de_candidatos(self) -> list[int]:
+        return [candidato["producto_id"] for candidato in self.candidatos]
 
     def resumen(self) -> dict:
         return {"pedido": self.id, "texto": self.texto, "slots": dict(self.slots),
-                "candidatos": self.ids(), "le_dijiste": self.le_dijiste,
-                "preguntadas": list(self.preguntadas), "espera": self.espera,
+                "candidatos": self.ids_de_candidatos(), "le_dijiste": self.le_dijiste,
+                "preguntadas": list(self.facetas_preguntadas), "espera": self.esperando_turno,
                 "cerrado": self.cerrado}
 
 
-class _Turno:
+@dataclass
+class RespuestaAlPedido:
+    pedido: Pedido
+    accion: dict
+    texto: str
+
+
+class _AnotacionesDelTurno:
     """Lo que se junta en un turno: llamadas, latencia, tokens, avisos y búsquedas."""
 
     def __init__(self):
-        self.llamadas = dict.fromkeys(CLASES, 0)
-        self.latencia = 0.0
-        self.uso = {"entrada": 0, "salida": 0}
-        self.sin_uso = 0
+        self.llamadas_por_clase = dict.fromkeys(CLASES, 0)
+        self.latencia_acumulada_s = 0.0
+        self.tokens_usados = {"entrada": 0, "salida": 0}
+        self.llamadas_sin_tokens = 0
         self.avisos: list[str] = []
         self.busquedas: list[dict] = []
 
-    def contar(self, clase: str, r: dict) -> None:
-        self.llamadas[clase] += 1
-        self.latencia += r.get("latencia_s") or 0
-        uso = r.get("uso") or {}
-        if uso.get("entrada") is None:
-            self.sin_uso += 1
-        for k in self.uso:
-            self.uso[k] += uso.get(k) or 0
-        self.avisos += [f"{clase}: {a}" for a in r.get("avisos") or []]
+    def anotar_llamada_al_llm(self, clase: str, respuesta_del_llm: dict) -> None:
+        self.llamadas_por_clase[clase] += 1
+        self.latencia_acumulada_s += respuesta_del_llm.get("latencia_s") or 0
+        tokens = respuesta_del_llm.get("uso") or {}
+        if tokens.get("entrada") is None:
+            self.llamadas_sin_tokens += 1
+        for clase_de_tokens in self.tokens_usados:
+            self.tokens_usados[clase_de_tokens] += tokens.get(clase_de_tokens) or 0
+        self.avisos += [f"{clase}: {aviso}" for aviso in respuesta_del_llm.get("avisos") or []]
 
 
 # ---------------------------------------------------------------------------
@@ -181,192 +241,300 @@ class _Turno:
 class Beta:
     def __init__(self, *, modelo: str | None = None, completar_uso: bool = True,
                  interpretar_=interpretar, buscar_=buscar_pedido, filtrar_=filtrar,
-                 facetas_=facetas, stock_=_stock, productos_=_productos):
+                 facetas_=facetas, stock_=_stock, productos_=_leer_productos_para_facetas):
         self.modelo = modelo or MODELO_BETA
         self.completar_uso = completar_uso
         self.interpretar_, self.buscar_, self.filtrar_ = interpretar_, buscar_, filtrar_
         self.facetas_, self.stock_, self.productos_ = facetas_, stock_, productos_
         self.pedidos: list[Pedido] = []
-        self.vistos: set[int] = set()   # todo id que devolvió una búsqueda
-
-    def _opciones(self) -> dict:
-        return {"modelo": self.modelo, "completar_uso": self.completar_uso}
-
-    def abiertos(self) -> list[Pedido]:
-        return [p for p in self.pedidos if not p.cerrado]
-
-    def _nuevoPedido(self, parte: dict) -> Pedido:
-        p = Pedido(id=len(self.pedidos), textos=[])
-        p.sumar(parte)
-        self.pedidos.append(p)
-        return p
-
-    # 1. interpretar ---------------------------------------------------------
-
-    def _interpretar(self, mensaje: str, t: _Turno) -> list[Pedido]:
-        """El mensaje → los pedidos que recibieron algo, nuevos o abiertos."""
-        abiertos = self.abiertos()
-
-        if not abiertos:
-            r = self.interpretar_(mensaje, **self._opciones())
-            t.contar("interpretar", r)
-            pedidos = r.get("pedidos")
-            if pedidos is None:
-                t.avisos.append("interpretar sin respuesta: el mensaje entero es un pedido")
-                pedidos = [{"texto": mensaje}]
-            return [self._nuevoPedido(p) for p in pedidos]
-        
-        r = self.interpretar_(mensaje, abiertos=[{"texto": p.texto, "le_dijiste": p.le_dijiste}
-                                                 for p in abiertos], **self._opciones())
-        t.contar("interpretar", r)
-        partes = r.get("partes")
-        if partes is None:
-            destino = next((i for i, p in enumerate(abiertos) if p.le_dijiste), 0)
-            t.avisos.append("interpretar sin respuesta: el mensaje va al pedido "
-                            f"{abiertos[destino].id}, el de lo pendiente")
-            partes = [{"pedido": destino, "texto": mensaje}]
-        tocados: list[Pedido] = []
-        for parte in partes:
-            if parte["pedido"] is None:
-                p = self._nuevoPedido(parte)
-            else:
-                p = abiertos[parte["pedido"]]
-                p.sumar(parte)
-            if p not in tocados:
-                tocados.append(p)
-        return tocados
-
-    # 2. filtrar -------------------------------------------------------------
-
-    def _filtrar(self, p: Pedido, t: _Turno) -> None:
-        """Los candidatos de `p` con su texto acumulado: los guardados, o una búsqueda nueva."""
-        
-        if p.candidatos:
-            r = self.filtrar_(p.texto, p.candidatos, **self._opciones())
-            t.contar("filtrar", r)
-            if r.get("encajan") is None:
-                t.avisos.append(f"pedido {p.id}: filtrar sin respuesta, quedan los guardados")
-                return
-            if r["encajan"]:
-                quedan = set(r["encajan"])
-                p.candidatos = [c for c in p.candidatos if c["producto_id"] in quedan]
-                return
-            t.avisos.append(f"pedido {p.id}: no encaja ninguno de los guardados, búsqueda nueva")
-        
-        top = [{"producto_id": c["producto_id"], "nombre": c["nombre"]}
-               for c in self.buscar_({"texto": p.texto}, k=K_BETA)]
-        
-        t.busquedas.append({"pedido": p.id, "texto": p.texto,
-                            "ids": [c["producto_id"] for c in top]})
-        self.vistos |= {c["producto_id"] for c in top}
-        
-        if not top:
-            p.candidatos = []
-            return
-        
-        r = self.filtrar_(p.texto, top, **self._opciones())
-        t.contar("filtrar", r)
-
-        if r.get("encajan") is None:
-            t.avisos.append(f"pedido {p.id}: filtrar sin respuesta, quedan los {len(top)} "
-                            "de la búsqueda")
-            p.candidatos = top
-            return
-        quedan = set(r["encajan"])
-        p.candidatos = [c for c in top if c["producto_id"] in quedan]
-
-    # 3. la acción -----------------------------------------------------------
-
-    def _base(self, p: Pedido) -> dict:
-        return {"pedido": p.id, "texto": p.texto, "slots": dict(p.slots),
-                "candidatos": [{"producto_id": i} for i in p.ids()]}
-
-    def _listar(self, p: Pedido, candidatos: list[dict]) -> tuple[dict, str]:
-        opciones = [c["producto_id"] for c in candidatos]
-        accion = {**self._base(p), "accion": "listar", "opciones": opciones,
-                  "ids_inventados": [i for i in opciones if i not in self.vistos]}
-        return accion, texto_lista([c["nombre"] for c in candidatos])
-
-    def _preguntar(self, p: Pedido, t: _Turno) -> tuple[dict, str]:
-        """La faceta que más separa entre las no preguntadas; si no hay, la lista."""
-        ids = p.ids()
-        filas = self.productos_(ids)
-        r = self.facetas_([filas[i] for i in ids], **self._opciones())
-        t.contar("facetas", r)
-        if r.get("facetas") is None:
-            t.avisos.append(f"pedido {p.id}: facetas sin respuesta, se listan los "
-                            f"{MAX_LISTA} primeros")
-        opciones = [f for f in r.get("facetas") or []
-                    if f["nombre"] not in p.preguntadas
-                    and separacion(f["valores"]) < len(ids)]
-        if not opciones:
-            if r.get("facetas") is not None:
-                t.avisos.append(f"pedido {p.id}: ninguna faceta nueva separa, se listan los "
-                                f"{MAX_LISTA} primeros")
-            return self._listar(p, p.candidatos[:MAX_LISTA])
-        f = min(opciones, key=lambda f: separacion(f["valores"]))   # min: la primera si empatan
-        valores = list(dict.fromkeys(v for v in (f["valores"][i] for i in ids) if v is not None))
-        p.preguntadas.append(f["nombre"])
-        accion = {**self._base(p), "accion": "preguntar", "faceta": f["nombre"],
-                  "valores": valores, "separacion": round(separacion(f["valores"]), 2)}
-        return accion, texto_pregunta(f["nombre"], valores)
-
-    def _resolver(self, p: Pedido, stocks: dict[int, float]) -> tuple[dict, str]:
-        """0 o 1 candidato → `no_tenemos` o `responder`, y el pedido se cierra."""
-        p.cerrado = True
-        if not p.candidatos:
-            return {**self._base(p), "accion": "no_tenemos"}, texto_no_tenemos(p.textos[0])
-        c = p.candidatos[0]
-        stock = stocks.get(c["producto_id"], 0)
-        disponible = stock > 0
-        accion = {**self._base(p), "accion": "responder", "producto_id": c["producto_id"],
-                  "disponible": disponible, "stock": stock,
-                  "id_inventado": c["producto_id"] not in self.vistos,
-                  "disponible_falso": disponible != (stock > 0)}
-        return accion, texto_responder(c["nombre"], disponible)
-
-    # el turno ---------------------------------------------------------------
+        self.ids_devueltos_por_busquedas: set[int] = set()
 
     def __call__(self, historial: list[dict]) -> dict:
-        t = _Turno()
-        tocados = self._interpretar(historial[-1]["texto"], t)
-        
-        for p in tocados:
-            self._filtrar(p, t)
+        anotaciones = _AnotacionesDelTurno()
+        pedidos_mencionados = self._repartir_mensaje_entre_pedidos(historial[-1]["texto"],
+                                                                   anotaciones)
+        for pedido in pedidos_mencionados:
+            self._actualizar_candidatos_del_pedido(pedido, anotaciones)
+        pedidos_para_cerrar, pedidos_para_listar_o_preguntar = \
+            self._separar_pedidos_que_reciben_accion(pedidos_mencionados)
+        respuestas = self._cerrar_pedidos_con_cero_o_un_candidato(pedidos_para_cerrar)
+        respuestas += self._atender_al_primero_y_postergar_al_resto(
+            pedidos_para_listar_o_preguntar, anotaciones)
+        if not respuestas:
+            respuestas = self._repetir_lo_pendiente_del_primer_abierto(anotaciones)
+        return self._armar_respuesta_del_turno(respuestas, anotaciones)
 
-        # Quién recibe acción: lo que cambió y lo que quedó esperando su pregunta o lista.
-        en_juego = [p for p in self.abiertos() if p in tocados or p.espera]
-        a_resolver = [p for p in en_juego if len(p.candidatos) <= 1]
-        a_preguntar = [p for p in en_juego if len(p.candidatos) > 1]
-        stocks = self.stock_([p.candidatos[0]["producto_id"] for p in a_resolver
-                              if p.candidatos]) if any(p.candidatos for p in a_resolver) else {}
-        salida: list[tuple[Pedido, dict, str]] = [(p, *self._resolver(p, stocks))
-                                                  for p in a_resolver]
-        for p in a_preguntar[1:]:
-            p.espera = True
-        if a_preguntar:
-            p = a_preguntar[0]
-            p.espera = False
-            accion, texto = (self._listar(p, p.candidatos) if len(p.candidatos) <= MAX_LISTA
-                             else self._preguntar(p, t))
-            p.le_dijiste, p.ultima = texto, accion
-            salida.append((p, accion, texto))
-            
-        if not salida and self.abiertos():
-            p = self.abiertos()[0]
-            if p.ultima is not None:
-                t.avisos.append(f"nada nuevo: se repite lo pendiente del pedido {p.id}")
-                salida.append((p, {**p.ultima, **self._base(p)}, p.le_dijiste))
-        salida.sort(key=lambda x: x[0].id)
+    def pedidos_abiertos(self) -> list[Pedido]:
+        return [pedido for pedido in self.pedidos if not pedido.cerrado]
 
-        acciones = [a for _, a, _ in salida]
-        texto = "\n".join(x for _, _, x in salida) or "¿Qué estás buscando?"
-        return {"texto": texto, "acciones": acciones,
-                "llamadas_llm": sum(t.llamadas.values()),
-                "latencia_s": round(t.latencia, 2),
-                "termina": bool(self.pedidos) and not self.abiertos(),
-                "busquedas": t.busquedas,
-                "uso": {**t.uso, "sin_uso": t.sin_uso},
-                "avisos": t.avisos,
-                "estado": {"pedidos": [p.resumen() for p in self.pedidos],
-                           "llamadas": t.llamadas}}
+    def _opciones_de_las_llamadas_al_llm(self) -> dict:
+        return {"modelo": self.modelo, "completar_uso": self.completar_uso}
+
+    # 1. repartir el mensaje -------------------------------------------------
+
+    def _repartir_mensaje_entre_pedidos(self, mensaje: str,
+                                        anotaciones: _AnotacionesDelTurno) -> list[Pedido]:
+        """→ los pedidos que recibieron una parte del mensaje, nuevos o abiertos."""
+        pedidos_abiertos = self.pedidos_abiertos()
+        if not pedidos_abiertos:
+            return self._abrir_pedidos_del_mensaje(mensaje, anotaciones)
+        return self._sumar_mensaje_a_pedidos_abiertos(mensaje, pedidos_abiertos, anotaciones)
+
+    def _abrir_pedidos_del_mensaje(self, mensaje: str,
+                                   anotaciones: _AnotacionesDelTurno) -> list[Pedido]:
+        respuesta_de_interpretar = self.interpretar_(mensaje,
+                                                     **self._opciones_de_las_llamadas_al_llm())
+        anotaciones.anotar_llamada_al_llm("interpretar", respuesta_de_interpretar)
+        partes = respuesta_de_interpretar.get("pedidos")
+        if partes is None:
+            anotaciones.avisos.append("interpretar sin respuesta: el mensaje entero es un pedido")
+            partes = [{"texto": mensaje}]
+        return [self._abrir_pedido(parte) for parte in partes]
+
+    def _sumar_mensaje_a_pedidos_abiertos(self, mensaje: str, pedidos_abiertos: list[Pedido],
+                                          anotaciones: _AnotacionesDelTurno) -> list[Pedido]:
+        respuesta_de_interpretar = self.interpretar_(
+            mensaje, abiertos=[{"texto": pedido.texto, "le_dijiste": pedido.le_dijiste}
+                               for pedido in pedidos_abiertos],
+            **self._opciones_de_las_llamadas_al_llm())
+        anotaciones.anotar_llamada_al_llm("interpretar", respuesta_de_interpretar)
+        partes = respuesta_de_interpretar.get("partes")
+        if partes is None:
+            indice_del_pendiente = next((indice for indice, pedido in enumerate(pedidos_abiertos)
+                                         if pedido.le_dijiste), 0)
+            anotaciones.avisos.append(
+                "interpretar sin respuesta: el mensaje va al pedido "
+                f"{pedidos_abiertos[indice_del_pendiente].id}, el de lo pendiente")
+            partes = [{"pedido": indice_del_pendiente, "texto": mensaje}]
+        pedidos_mencionados: list[Pedido] = []
+        for parte in partes:
+            if parte["pedido"] is None:
+                pedido = self._abrir_pedido(parte)
+            else:
+                pedido = pedidos_abiertos[parte["pedido"]]
+                pedido.sumar(parte)
+            if pedido not in pedidos_mencionados:
+                pedidos_mencionados.append(pedido)
+        return pedidos_mencionados
+
+    def _abrir_pedido(self, parte: dict) -> Pedido:
+        pedido = Pedido(id=len(self.pedidos), textos_del_cliente=[])
+        pedido.sumar(parte)
+        self.pedidos.append(pedido)
+        return pedido
+
+    # 2. actualizar los candidatos -------------------------------------------
+
+    def _actualizar_candidatos_del_pedido(self, pedido: Pedido,
+                                          anotaciones: _AnotacionesDelTurno) -> None:
+        """Con el texto acumulado: achica los guardados; si no tiene, o no encaja
+        ninguno, busca de nuevo y filtra lo que trae la búsqueda."""
+        if not pedido.candidatos:
+            pedido.candidatos = self._buscar_y_filtrar_candidatos_nuevos(pedido, anotaciones)
+            return
+        ids_que_encajan = self._preguntar_al_llm_cuales_encajan(pedido, pedido.candidatos,
+                                                                 anotaciones)
+        if ids_que_encajan is None:
+            anotaciones.avisos.append(
+                f"pedido {pedido.id}: filtrar sin respuesta, quedan los guardados")
+        elif ids_que_encajan:
+            pedido.candidatos = _conservar_candidatos_con_ids(pedido.candidatos, ids_que_encajan)
+        else:
+            anotaciones.avisos.append(
+                f"pedido {pedido.id}: no encaja ninguno de los guardados, búsqueda nueva")
+            pedido.candidatos = self._buscar_y_filtrar_candidatos_nuevos(pedido, anotaciones)
+
+    def _buscar_y_filtrar_candidatos_nuevos(self, pedido: Pedido,
+                                            anotaciones: _AnotacionesDelTurno) -> list[dict]:
+        encontrados = self._buscar_candidatos_nuevos(pedido, anotaciones)
+        if not encontrados:
+            return []
+        ids_que_encajan = self._preguntar_al_llm_cuales_encajan(pedido, encontrados, anotaciones)
+        if ids_que_encajan is None:
+            anotaciones.avisos.append(
+                f"pedido {pedido.id}: filtrar sin respuesta, quedan los {len(encontrados)} "
+                "de la búsqueda")
+            return encontrados
+        return _conservar_candidatos_con_ids(encontrados, ids_que_encajan)
+
+    def _buscar_candidatos_nuevos(self, pedido: Pedido,
+                                  anotaciones: _AnotacionesDelTurno) -> list[dict]:
+        """El top-K_BETA de la búsqueda; queda anotado y sus ids, en los devueltos."""
+        encontrados = [{"producto_id": candidato["producto_id"], "nombre": candidato["nombre"]}
+                       for candidato in self.buscar_({"texto": pedido.texto}, k=K_BETA)]
+        ids_encontrados = [candidato["producto_id"] for candidato in encontrados]
+        anotaciones.busquedas.append({"pedido": pedido.id, "texto": pedido.texto,
+                                      "ids": ids_encontrados})
+        self.ids_devueltos_por_busquedas |= set(ids_encontrados)
+        return encontrados
+
+    def _preguntar_al_llm_cuales_encajan(self, pedido: Pedido, candidatos: list[dict],
+                                         anotaciones: _AnotacionesDelTurno) -> list[int] | None:
+        """Los `producto_id` que encajan con el pedido; None si el LLM no respondió."""
+        respuesta_de_filtrar = self.filtrar_(pedido.texto, candidatos,
+                                             **self._opciones_de_las_llamadas_al_llm())
+        anotaciones.anotar_llamada_al_llm("filtrar", respuesta_de_filtrar)
+        return respuesta_de_filtrar.get("encajan")
+
+    # 3. quién recibe acción -------------------------------------------------
+
+    def _separar_pedidos_que_reciben_accion(
+            self, pedidos_mencionados: list[Pedido]) -> tuple[list[Pedido], list[Pedido]]:
+        """Los abiertos que cambiaron o esperan su turno → (los que se cierran con
+        0 o 1 candidato, los que necesitan lista o pregunta), en orden de id."""
+        pedidos_que_reciben_accion = [pedido for pedido in self.pedidos_abiertos()
+                                      if pedido in pedidos_mencionados or pedido.esperando_turno]
+        pedidos_para_cerrar, pedidos_para_listar_o_preguntar = [], []
+        for pedido in pedidos_que_reciben_accion:
+            if decidir_accion_por_cantidad(len(pedido.candidatos)) in ACCIONES_QUE_CIERRAN:
+                pedidos_para_cerrar.append(pedido)
+            else:
+                pedidos_para_listar_o_preguntar.append(pedido)
+        return pedidos_para_cerrar, pedidos_para_listar_o_preguntar
+
+    # 4. cerrar los que tienen 0 o 1 candidato -------------------------------
+
+    def _cerrar_pedidos_con_cero_o_un_candidato(
+            self, pedidos_para_cerrar: list[Pedido]) -> list[RespuestaAlPedido]:
+        stock_por_producto = self._leer_stock_de_los_unicos_candidatos(pedidos_para_cerrar)
+        respuestas = []
+        for pedido in pedidos_para_cerrar:
+            if decidir_accion_por_cantidad(len(pedido.candidatos)) == "no_tenemos":
+                respuestas.append(self._armar_accion_no_tenemos(pedido))
+            else:
+                respuestas.append(self._armar_accion_responder(pedido, stock_por_producto))
+            pedido.cerrado = True
+        return respuestas
+
+    def _leer_stock_de_los_unicos_candidatos(self, pedidos: list[Pedido]) -> dict[int, float]:
+        """Una sola consulta para todos; ninguna si no hay candidatos."""
+        ids_a_consultar = [pedido.candidatos[0]["producto_id"] for pedido in pedidos
+                           if pedido.candidatos]
+        return self.stock_(ids_a_consultar) if ids_a_consultar else {}
+
+    # 5. una pregunta por mensaje --------------------------------------------
+
+    def _atender_al_primero_y_postergar_al_resto(
+            self, pedidos_para_listar_o_preguntar: list[Pedido],
+            anotaciones: _AnotacionesDelTurno) -> list[RespuestaAlPedido]:
+        """El de id más bajo recibe su lista o pregunta; los demás esperan su turno."""
+        if not pedidos_para_listar_o_preguntar:
+            return []
+        primero, *resto = pedidos_para_listar_o_preguntar
+        for pedido in resto:
+            pedido.esperando_turno = True
+        primero.esperando_turno = False
+        respuesta = self._listar_o_preguntar(primero, anotaciones)
+        primero.le_dijiste, primero.ultima_accion_mostrada = respuesta.texto, respuesta.accion
+        return [respuesta]
+
+    def _listar_o_preguntar(self, pedido: Pedido,
+                            anotaciones: _AnotacionesDelTurno) -> RespuestaAlPedido:
+        """Con más de MAX_LISTA, pregunta por una faceta; si ninguna separa, lista
+        los MAX_LISTA primeros."""
+        if decidir_accion_por_cantidad(len(pedido.candidatos)) == "listar":
+            return self._armar_accion_listar(pedido, pedido.candidatos)
+        faceta = self._elegir_faceta_para_preguntar(pedido, anotaciones)
+        if faceta is None:
+            return self._armar_accion_listar(pedido, pedido.candidatos[:MAX_LISTA])
+        pedido.facetas_preguntadas.append(faceta["nombre"])
+        return self._armar_accion_preguntar(pedido, faceta)
+
+    def _elegir_faceta_para_preguntar(self, pedido: Pedido,
+                                      anotaciones: _AnotacionesDelTurno) -> dict | None:
+        facetas_de_los_candidatos = self._pedir_facetas_de_los_candidatos(pedido, anotaciones)
+        faceta = elegir_faceta_que_mas_separa(facetas_de_los_candidatos or [],
+                                              pedido.facetas_preguntadas, len(pedido.candidatos))
+        if faceta is None and facetas_de_los_candidatos is not None:
+            anotaciones.avisos.append(f"pedido {pedido.id}: ninguna faceta nueva separa, "
+                                      f"se listan los {MAX_LISTA} primeros")
+        return faceta
+
+    def _pedir_facetas_de_los_candidatos(self, pedido: Pedido,
+                                         anotaciones: _AnotacionesDelTurno) -> list[dict] | None:
+        """Las facetas en que difieren los candidatos; None si el LLM no respondió."""
+        ids_de_candidatos = pedido.ids_de_candidatos()
+        productos_por_id = self.productos_(ids_de_candidatos)
+        respuesta_de_facetas = self.facetas_(
+            [productos_por_id[producto_id] for producto_id in ids_de_candidatos],
+            **self._opciones_de_las_llamadas_al_llm())
+        anotaciones.anotar_llamada_al_llm("facetas", respuesta_de_facetas)
+        if respuesta_de_facetas.get("facetas") is None:
+            anotaciones.avisos.append(f"pedido {pedido.id}: facetas sin respuesta, se listan "
+                                      f"los {MAX_LISTA} primeros")
+        return respuesta_de_facetas.get("facetas")
+
+    # 6 y 7. lo pendiente y la respuesta -------------------------------------
+
+    def _repetir_lo_pendiente_del_primer_abierto(
+            self, anotaciones: _AnotacionesDelTurno) -> list[RespuestaAlPedido]:
+        """Un mensaje sin nada nuevo ("gracias"): la última lista o pregunta del
+        primer pedido abierto, otra vez."""
+        pedidos_abiertos = self.pedidos_abiertos()
+        if not pedidos_abiertos or pedidos_abiertos[0].ultima_accion_mostrada is None:
+            return []
+        pedido = pedidos_abiertos[0]
+        anotaciones.avisos.append(f"nada nuevo: se repite lo pendiente del pedido {pedido.id}")
+        accion = {**pedido.ultima_accion_mostrada, **self._campos_comunes_de_la_accion(pedido)}
+        return [RespuestaAlPedido(pedido, accion, pedido.le_dijiste)]
+
+    def _armar_respuesta_del_turno(self, respuestas: list[RespuestaAlPedido],
+                                   anotaciones: _AnotacionesDelTurno) -> dict:
+        respuestas = sorted(respuestas, key=lambda respuesta: respuesta.pedido.id)
+        texto = "\n".join(respuesta.texto for respuesta in respuestas) or "¿Qué estás buscando?"
+        return {"texto": texto, "acciones": [respuesta.accion for respuesta in respuestas],
+                "llamadas_llm": sum(anotaciones.llamadas_por_clase.values()),
+                "latencia_s": round(anotaciones.latencia_acumulada_s, 2),
+                "termina": bool(self.pedidos) and not self.pedidos_abiertos(),
+                "busquedas": anotaciones.busquedas,
+                "uso": {**anotaciones.tokens_usados, "sin_uso": anotaciones.llamadas_sin_tokens},
+                "avisos": anotaciones.avisos,
+                "estado": {"pedidos": [pedido.resumen() for pedido in self.pedidos],
+                           "llamadas": anotaciones.llamadas_por_clase}}
+
+    # las acciones: arman, no cambian el estado ------------------------------
+
+    def _campos_comunes_de_la_accion(self, pedido: Pedido) -> dict:
+        return {"pedido": pedido.id, "texto": pedido.texto, "slots": dict(pedido.slots),
+                "candidatos": [{"producto_id": producto_id}
+                               for producto_id in pedido.ids_de_candidatos()]}
+
+    def _armar_accion_no_tenemos(self, pedido: Pedido) -> RespuestaAlPedido:
+        accion = {**self._campos_comunes_de_la_accion(pedido), "accion": "no_tenemos"}
+        return RespuestaAlPedido(pedido, accion, redactar_no_tenemos(pedido.textos_del_cliente[0]))
+
+    def _armar_accion_responder(self, pedido: Pedido,
+                                stock_por_producto: dict[int, float]) -> RespuestaAlPedido:
+        candidato = pedido.candidatos[0]
+        stock = stock_por_producto.get(candidato["producto_id"], 0)
+        disponible = stock > 0
+        accion = {**self._campos_comunes_de_la_accion(pedido), "accion": "responder",
+                  "producto_id": candidato["producto_id"], "disponible": disponible,
+                  "stock": stock,
+                  "id_inventado": candidato["producto_id"] not in self.ids_devueltos_por_busquedas,
+                  "disponible_falso": disponible != (stock > 0)}
+        return RespuestaAlPedido(pedido, accion,
+                                 redactar_respuesta_con_disponibilidad(candidato["nombre"],
+                                                                       disponible))
+
+    def _armar_accion_listar(self, pedido: Pedido,
+                             candidatos_a_mostrar: list[dict]) -> RespuestaAlPedido:
+        opciones = [candidato["producto_id"] for candidato in candidatos_a_mostrar]
+        accion = {**self._campos_comunes_de_la_accion(pedido), "accion": "listar",
+                  "opciones": opciones,
+                  "ids_inventados": [producto_id for producto_id in opciones
+                                     if producto_id not in self.ids_devueltos_por_busquedas]}
+        texto = redactar_lista_de_opciones([candidato["nombre"]
+                                            for candidato in candidatos_a_mostrar])
+        return RespuestaAlPedido(pedido, accion, texto)
+
+    def _armar_accion_preguntar(self, pedido: Pedido, faceta: dict) -> RespuestaAlPedido:
+        valores_de_los_candidatos = (faceta["valores"][producto_id]
+                                     for producto_id in pedido.ids_de_candidatos())
+        valores = list(dict.fromkeys(valor for valor in valores_de_los_candidatos
+                                     if valor is not None))
+        accion = {**self._campos_comunes_de_la_accion(pedido), "accion": "preguntar",
+                  "faceta": faceta["nombre"], "valores": valores,
+                  "separacion": round(separacion(faceta["valores"]), 2)}
+        return RespuestaAlPedido(pedido, accion,
+                                 redactar_pregunta_por_faceta(faceta["nombre"], valores))
