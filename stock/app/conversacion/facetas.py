@@ -259,17 +259,19 @@ def sin_separar(facs: list[dict], ids: list[int]) -> list[tuple[int, int]]:
 # La llamada
 # --------------------------------------------------------------------------
 
-def facetas(productos: list[dict], modelo: str = MODELO_FACETAS) -> dict:
+def facetas(productos: list[dict], modelo: str = MODELO_FACETAS,
+            completar_uso: bool = False) -> dict:
     """Los candidatos → `{"facetas": [...] | None, "avisos", "latencia_s", "cache", "modelo"}`.
 
-    `facetas` es None cuando el modelo no respondió o no devolvió JSON.
+    `facetas` es None cuando el modelo no respondió o no devolvió JSON. `uso`
+    son los tokens; `completar_uso`, ver `pedir_json`.
     """
     ids = [p["producto_id"] for p in productos]
     sobre = pedir_json(_mensajes(productos), ESQUEMA, "facetas", modelo, DIR_CRUDO,
                        firma=[SISTEMA, EJEMPLO, entrada(productos)],
-                       max_tokens=2000, timeout=180)
+                       max_tokens=2000, timeout=180, completar_uso=completar_uso)
     facs, avisos = validar(sobre.get("crudo"), ids)
     if sobre.get("error"):
         avisos.insert(0, sobre["error"])
-    return {"facetas": facs, "avisos": avisos, "modelo": modelo,
+    return {"facetas": facs, "avisos": avisos, "modelo": modelo, "uso": sobre.get("uso"),
             "latencia_s": sobre.get("latencia_s"), "cache": sobre.get("cache", False)}

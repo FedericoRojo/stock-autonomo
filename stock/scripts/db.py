@@ -50,7 +50,8 @@ DIR_DB = Path(__file__).resolve().parent.parent / "db"
 RUTA_ESQUEMA = DIR_DB / "schema.sql"
 RUTA_PROVEEDORES = DIR_DB / "proveedores.json"
 
-TABLAS = ["proveedor", "producto", "alias", "renglon_factura", "busqueda"]
+TABLAS = ["proveedor", "producto", "alias", "renglon_factura", "busqueda",
+          "conversacion", "turno"]
 EXTENSIONES = ["pg_trgm", "vector"]
 
 

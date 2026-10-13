@@ -11,3 +11,6 @@ venv/
 
 # secrets: la NVIDIA_API_KEY y la URL de la base
 .env
+
+# ground truth de facturas reales, igual que data/
+scripts/verdad/

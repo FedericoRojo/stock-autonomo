@@ -29,9 +29,9 @@ entorno al importarse, así que no tiene el problema de orden que obliga a
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints
 
 from nucleo.esquema import CAMPOS_ITEM, ESQUEMA
 
@@ -42,7 +42,7 @@ __all__ = ["ItemFactura", "TotalesFactura", "DocumentoFactura",
            "Contenido", "Atributos",
            "Candidato", "CandidatosRenglon", "CandidatosFactura",
            "ProductoNuevo", "RenglonConfirmado", "ConfirmacionFactura",
-           "ResumenConfirmacion"]
+           "ResumenConfirmacion", "MensajeCliente", "RespuestaChat"]
 
 
 class ProveedorNuevo(BaseModel):
@@ -339,6 +339,28 @@ class ResumenConfirmacion(BaseModel):
                                        "exacto, sin llegar al texto.")
     en_top_k: int = Field(description="Cuántos eligieron algo que estaba entre "
                                       "los candidatos propuestos.")
+
+
+# ---------------------------------------------------------------------------
+# chat (etapa 6.2 de la búsqueda conversacional)
+# ---------------------------------------------------------------------------
+
+class MensajeCliente(BaseModel):
+    """El body de `POST /chat/mensaje`. Sin espacios a los costados; vacío, 422."""
+
+    texto: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1,
+                                            max_length=1000)]
+
+
+class RespuestaChat(BaseModel):
+    texto: str = Field(description="Lo que contesta β, por plantilla.")
+    termina: bool = Field(description="β no tiene pedidos abiertos. No cierra el "
+                                      "chat: si el cliente sigue, abre pedidos nuevos.")
+    latencia_s: float = Field(description="Lo que tardó β de punta a punta: LLM, "
+                                          "embeddings y búsqueda.")
+    llamadas_llm: int
+    conversacion_id: int = Field(description="Para buscarla en el registro "
+                                             "(`simular.py --ver --origen chat`).")
 
 
 def _verificar(modelo: type[BaseModel], canonico: list[str], que: str) -> None:

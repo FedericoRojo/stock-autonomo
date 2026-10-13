@@ -19,6 +19,23 @@ defecto (`MODELO_ENRIQUECER`, que `interpretar` y `facetas` toman como default
 propio), lo propio de cada modelo (`EXTRA`) y qué cuenta como respuesta vacía
 (`nulo`). Vivían en `enriquecer.py`, que fue el primero en llamar al modelo, y
 eso hacía que este módulo —y la búsqueda conversacional— dependieran de él.
+
+**Groq** (06/10/2026). Un modelo con el prefijo `groq:` (`groq:qwen/qwen3.8-27b`)
+va a Groq Cloud en vez de NVIDIA, con `GROQ_API_KEY`: Qwen contesta
+`interpretar` en ~0,4 s contra 16,7 s de Gemma. Dos diferencias:
+  - En modo estricto Groq exige `additionalProperties: false` en cada objeto
+    del esquema; `estricto()` se lo agrega, sin tocar el esquema de quien llama.
+  - Plan gratuito: 1000 llamadas por día y 8000 tokens por minuto, y el cupo de
+    tokens descuenta el `max_tokens` pedido, no lo usado. Un 429 trae
+    `retry-after`, y se espera eso (hasta `ESPERA_MAX` s) en vez de la espera
+    fija. Medido el 06/10/2026 contra los encabezados `x-ratelimit-*`.
+El prefijo queda en la clave del caché: una respuesta de Groq nunca se confunde
+con una de NVIDIA del mismo modelo.
+
+**Herramientas** (etapa 4, α). `pedir_herramientas` es la misma llamada, con
+la misma caché y los mismos reintentos, pero con `tools` en vez de un esquema
+de respuesta: devuelve el mensaje del modelo (texto y llamadas a herramientas)
+y los tokens usados. Quien llama arma la vuelta de las herramientas.
 """
 
 from __future__ import annotations
@@ -34,7 +51,8 @@ from .entorno import DIR_DATOS  # noqa: F401,I001  (el .env antes que `api`)
 
 from api import get_client
 
-__all__ = ["MODELO_ENRIQUECER", "EXTRA", "NULOS", "nulo", "pedir_json"]
+__all__ = ["MODELO_ENRIQUECER", "EXTRA", "NULOS", "nulo", "pedir_json", "pedir_herramientas",
+           "PREFIJO_GROQ", "proveedor", "estricto"]
 
 # El modelo por defecto. La variable conserva el nombre con el que nació
 # (`enriquecer.py` fue el primero en usarla) para no romper ningún `.env`.
@@ -47,7 +65,13 @@ MODELO_ENRIQUECER = os.environ.get("MODELO_ENRIQUECER", "google/gemma-4-31b-it")
 # suelto tardó 55 s contra 8 s apagado.
 _SIN_RAZONAR = {"chat_template_kwargs": {"enable_thinking": False}}
 EXTRA = {"nvidia/nemotron-3.5-lightning-30b-a3b": _SIN_RAZONAR,
-         "z-ai/glm-5.3-flash": _SIN_RAZONAR}
+         "z-ai/glm-5.3-flash": _SIN_RAZONAR,
+         # Qwen 3.8 razona por defecto; `none` lo apaga y contesta directo.
+         "groq:qwen/qwen3.8-27b": {"reasoning_effort": "none"}}
+
+PREFIJO_GROQ = "groq:"
+URL_GROQ = "https://api.groq.com/openai/v1"
+ESPERA_MAX = 120   # segundos: un retry-after más largo es el límite diario, no el del minuto
 
 # Lo que un modelo devuelve cuando quiere decir "no hay".
 NULOS = {"", "null", "none", "n/a", "na", "ninguno", "ninguna", "sin marca", "-"}
@@ -62,15 +86,136 @@ def _ruta(dir_crudo: Path, firma: list, modelo: str) -> Path:
     # `scripts/alias.py` antes de mudarse acá, y así sus respuestas siguen valiendo.
     h = hashlib.sha1(json.dumps([modelo, *firma], ensure_ascii=False)
                      .encode("utf-8")).hexdigest()[:16]
-    return dir_crudo / f"{h}_{modelo.replace('/', '_')}.json"
+    return dir_crudo / f"{h}_{modelo.replace('/', '_').replace(':', '_')}.json"
+
+
+def proveedor(modelo: str) -> tuple[str, str]:
+    """`groq:qwen/x` → `("groq", "qwen/x")`; cualquier otro → `("nvidia", modelo)`."""
+    if modelo.startswith(PREFIJO_GROQ):
+        return "groq", modelo[len(PREFIJO_GROQ):]
+    return "nvidia", modelo
+
+
+def estricto(esquema):
+    """Una copia del esquema con `additionalProperties: false` en cada objeto."""
+    if isinstance(esquema, dict):
+        salida = {k: estricto(v) for k, v in esquema.items()}
+        if salida.get("type") == "object":
+            salida.setdefault("additionalProperties", False)
+        return salida
+    if isinstance(esquema, list):
+        return [estricto(v) for v in esquema]
+    return esquema
+
+
+def _cliente(nombre: str):
+    if nombre == "groq":
+        from openai import OpenAI
+        clave = os.environ.get("GROQ_API_KEY")
+        if not clave:
+            raise RuntimeError("falta GROQ_API_KEY en stock/.env para usar un modelo groq:")
+        return OpenAI(api_key=clave, base_url=URL_GROQ)
+    return get_client()
+
+
+def _espera(e, intento: int) -> float:
+    """Lo que pide el `retry-after` de un 429, o la espera creciente de siempre."""
+    respuesta = getattr(e, "response", None)
+    pedido = respuesta.headers.get("retry-after") if respuesta is not None else None
+    try:
+        return min(float(pedido) + 1, ESPERA_MAX)
+    except (TypeError, ValueError):
+        return 5 * intento ** 2
+
+
+def _uso(r) -> dict:
+    u = r.usage
+    return {"entrada": getattr(u, "prompt_tokens", None),
+            "salida": getattr(u, "completion_tokens", None)}
+
+
+def _llamar_json(mensajes, esquema, nombre, modelo, max_tokens, reintentos,
+                 timeout) -> tuple[dict | None, str | None]:
+    """La llamada con reintentos → (sobre sin `cache`, None) o (None, error)."""
+    import openai
+
+    proveedor_, modelo_api = proveedor(modelo)
+    cliente = _cliente(proveedor_).with_options(timeout=timeout, max_retries=0)
+    if proveedor_ == "groq":
+        esquema = estricto(esquema)
+    error = None
+    for intento in range(1, reintentos + 2):
+        t0 = time.time()
+        try:
+            r = cliente.chat.completions.create(
+                model=modelo_api, messages=mensajes, temperature=0, max_tokens=max_tokens,
+                response_format={"type": "json_schema", "json_schema": {
+                    "name": nombre, "schema": esquema, "strict": True}},
+                extra_body=EXTRA.get(modelo))
+        except (openai.APIStatusError, openai.APIConnectionError) as e:
+            codigo = getattr(e, "status_code", None)
+            error = f"{codigo} {str(e)[:200]}"
+            if codigo == 429:
+                time.sleep(_espera(e, intento))
+                continue
+            if codigo is None or codigo >= 500:
+                time.sleep(5 * intento ** 2)
+                continue
+            break
+        return {"modelo": modelo, "intentos": intento,
+                "latencia_s": round(time.time() - t0, 2),
+                "crudo": r.choices[0].message.content, "uso": _uso(r),
+                "fecha": datetime.now().astimezone().isoformat(timespec="seconds")}, None
+    return None, error
 
 
 def pedir_json(mensajes: list[dict], esquema: dict, nombre: str, modelo: str,
                dir_crudo: Path, firma: list, max_tokens: int = 1024,
-               reintentos: int = 3, timeout: float = 300) -> dict:
-    """Una llamada → el sobre `{crudo, latencia_s, intentos, cache, ...}`.
+               reintentos: int = 3, timeout: float = 300,
+               completar_uso: bool = False) -> dict:
+    """Una llamada → el sobre `{crudo, uso, latencia_s, intentos, cache, ...}`.
 
-    `crudo` es None si no hubo respuesta; `error` dice por qué.
+    `crudo` es None si no hubo respuesta; `error` dice por qué. `uso` son los
+    tokens (`{entrada, salida}`); las respuestas guardadas antes del
+    06/10/2026 no lo tienen.
+
+    `completar_uso` (etapa 5.4, para medir los tokens de β): si la respuesta
+    está en el caché sin `uso`, se repite la llamada SÓLO para medirlos. La
+    respuesta sigue siendo la guardada —el resultado no cambia—, se le agrega
+    el `uso` y la próxima vez ya no se repite.
+    """
+    ruta = _ruta(dir_crudo, firma, modelo)
+    if ruta.exists():
+        guardado = json.loads(ruta.read_text(encoding="utf-8"))
+        if completar_uso and not guardado.get("uso") and guardado.get("crudo") is not None:
+            otra, _ = _llamar_json(mensajes, esquema, nombre, modelo, max_tokens,
+                                   reintentos, timeout)
+            if otra:
+                guardado["uso"] = otra["uso"]
+                guardado["uso_completado"] = otra["fecha"]
+                ruta.write_text(json.dumps(guardado, ensure_ascii=False, indent=1),
+                                encoding="utf-8")
+        return {**guardado, "cache": True}
+
+    sobre, error = _llamar_json(mensajes, esquema, nombre, modelo, max_tokens,
+                                reintentos, timeout)
+    if sobre is None:
+        return {"modelo": modelo, "crudo": None, "error": error, "cache": False}
+    ruta.parent.mkdir(parents=True, exist_ok=True)
+    ruta.write_text(json.dumps(sobre, ensure_ascii=False, indent=1), encoding="utf-8")
+    return {**sobre, "cache": False}
+
+
+def pedir_herramientas(mensajes: list[dict], herramientas: list[dict], tool_choice,
+                       modelo: str, dir_crudo: Path, firma: list, max_tokens: int = 300,
+                       reintentos: int = 3, timeout: float = 120) -> dict:
+    """Una llamada con herramientas → el sobre
+    `{mensaje: {content, tool_calls: [{id, nombre, argumentos}]}, uso: {entrada,
+    salida}, latencia_s, intentos, cache}`.
+
+    `argumentos` es el JSON tal como lo escribió el modelo, sin validar.
+    `mensaje` es None si no hubo respuesta; `error` dice por qué. Las
+    herramientas van como vienen: tienen que traer ya el esquema estricto.
     """
     import openai
 
@@ -78,28 +223,36 @@ def pedir_json(mensajes: list[dict], esquema: dict, nombre: str, modelo: str,
     if ruta.exists():
         return {**json.loads(ruta.read_text(encoding="utf-8")), "cache": True}
 
-    cliente = get_client().with_options(timeout=timeout, max_retries=0)
+    nombre, modelo_api = proveedor(modelo)
+    cliente = _cliente(nombre).with_options(timeout=timeout, max_retries=0)
     error = None
     for intento in range(1, reintentos + 2):
         t0 = time.time()
         try:
             r = cliente.chat.completions.create(
-                model=modelo, messages=mensajes, temperature=0, max_tokens=max_tokens,
-                response_format={"type": "json_schema", "json_schema": {
-                    "name": nombre, "schema": esquema, "strict": True}},
+                model=modelo_api, messages=mensajes, tools=herramientas,
+                tool_choice=tool_choice, temperature=0, max_tokens=max_tokens,
                 extra_body=EXTRA.get(modelo))
         except (openai.APIStatusError, openai.APIConnectionError) as e:
             codigo = getattr(e, "status_code", None)
             error = f"{codigo} {str(e)[:200]}"
-            if codigo is None or codigo == 429 or codigo >= 500:
+            if codigo == 429:
+                time.sleep(_espera(e, intento))
+                continue
+            if codigo is None or codigo >= 500:
                 time.sleep(5 * intento ** 2)
                 continue
             break
+        m = r.choices[0].message
         sobre = {"modelo": modelo, "intentos": intento,
                  "latencia_s": round(time.time() - t0, 2),
-                 "crudo": r.choices[0].message.content,
+                 "mensaje": {"content": m.content,
+                             "tool_calls": [{"id": c.id, "nombre": c.function.name,
+                                             "argumentos": c.function.arguments}
+                                            for c in m.tool_calls or []]},
+                 "uso": _uso(r),
                  "fecha": datetime.now().astimezone().isoformat(timespec="seconds")}
         ruta.parent.mkdir(parents=True, exist_ok=True)
         ruta.write_text(json.dumps(sobre, ensure_ascii=False, indent=1), encoding="utf-8")
         return {**sobre, "cache": False}
-    return {"modelo": modelo, "crudo": None, "error": error, "cache": False}
+    return {"modelo": modelo, "mensaje": None, "error": error, "cache": False}

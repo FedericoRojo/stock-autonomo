@@ -11,7 +11,8 @@ import pytest
 
 from app.conversacion.facetas import (EJEMPLO, MAX_FACETAS, de_columnas, entrada, separacion,
                          sin_separar, validar)
-from scripts.facetas import RUTA_CONSULTAS, RUTA_FAMILIAS, puntuar
+from scripts.facetas import (RUTA_CONSULTAS, RUTA_FAMILIAS, _coincide, aceptados_seed,
+                             puntuar)
 
 
 def _p(pid, nombre="X", **kw):
@@ -132,13 +133,37 @@ def test_puntuar_elige_la_faceta_que_mas_coincide_con_cada_eje():
         {"id": 2, "nombre": "b", "valores": {"figura": ["cilindro"], "medida": ["12x8"]}},
         {"id": 3, "nombre": "c", "valores": {"figura": ["rosa", "rosas"], "medida": [None]}}]}
     facs = [{"nombre": "forma", "valores": {1: "cilindro", 2: "cilindro", 3: "rosas"}},
-            {"nombre": "tamaño", "valores": {1: "12x6", 2: "12 x 8", 3: None}}]
+            {"nombre": "tamaño", "valores": {1: "12 x 6", 2: "12x7", 3: None}}]
     r = puntuar(fam, facs)
     assert r["separada"] is True
     assert r["por_eje"]["figura"]["faceta"] == "forma"
-    # "12 x 8" normaliza distinto de "12x8": se cuenta como error para revisar a ojo.
+    # "12 x 6" vale por "12x6"; "12x7" no es "12x8": error para revisar a ojo.
     assert (r["aciertos"], r["total"]) == (5, 6)
-    assert r["por_eje"]["medida"]["errores"] == [(2, "12 x 8", ["12x8"])]
+    assert r["por_eje"]["medida"]["errores"] == [(2, "12x7", ["12x8"])]
+
+
+@pytest.mark.parametrize("valor, aceptados, esperado", [
+    ("cr 1220", ["CR1220"], True),               # sin contar espacios
+    ("18 mm", ["18 mm x 50 m"], True),           # sus palabras están en el aceptado
+    ("tomate", ["tomate loco raton"], True),
+    ("paleta de helado", ["paleta helado"], True),  # al revés también
+    ("2 hojas", ["12 hojas"], False),            # por palabras enteras
+    ("verde", ["azul"], False),
+    ("verde", [None, "azul"], False),
+    (None, [None, "vela"], True),
+    (None, ["vela"], False),
+])
+def test_coincide(valor, aceptados, esperado):
+    assert _coincide(valor, aceptados) is esperado
+
+
+def test_aceptados_seed_suma_los_otros_atributos_que_distinguen():
+    p600 = {"atributos": {"modelo": "600", "capacidad": "22 hojas", "color": "negro"}}
+    p480 = {"atributos": {"modelo": "480", "capacidad": "12 hojas", "color": "negro",
+                          "medida": "10 cm"}}
+    # El color vale lo mismo en los dos y la medida la anotó uno solo: no distinguen.
+    assert aceptados_seed(p600, "modelo", [p600, p480]) == ["600", "22 hojas"]
+    assert aceptados_seed(p480, "modelo", [p600, p480]) == ["480", "12 hojas"]
 
 
 def test_puntuar_sin_facetas():

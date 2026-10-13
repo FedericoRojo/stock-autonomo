@@ -15,6 +15,10 @@
     GET  /productos?q=                 búsqueda manual, para cuando ningún
                                        candidato sirve
 
+    POST /chat/mensaje                 un mensaje del cliente → la respuesta de β;
+                                       409 si hay otro en curso
+    POST /chat/reset                   la próxima conversación empieza de cero
+
 Una request a `POST /facturas` es **una factura**, con todas sus hojas. El
 orden en que vienen las imágenes es el orden de las hojas, y eso no es un
 detalle: la fusión toma el recuadro de totales de la última hoja que traiga
@@ -50,9 +54,10 @@ from .base.entorno import CORS_ORIGENES
 from .catalogo import catalogo
 from .catalogo.buscar import buscar
 from .catalogo.catalogo import ProveedorDuplicado
+from .conversacion.chat import Chat, ContratoRoto, Ocupado
 from .esquemas import (Candidato, CandidatosFactura, CandidatosRenglon,
-                       ConfirmacionFactura, Proveedor, ProveedorNuevo,
-                       RespuestaFactura, ResumenConfirmacion)
+                       ConfirmacionFactura, MensajeCliente, Proveedor, ProveedorNuevo,
+                       RespuestaChat, RespuestaFactura, ResumenConfirmacion)
 from .facturas.config import MODELO_FACTURA, extraer_factura
 from .facturas.confirmar import (ConfirmacionInvalida, YaConfirmada, confirmar,
                                  esta_confirmada)
@@ -97,7 +102,7 @@ def listar_proveedores() -> list[Proveedor]:
     "Dist. X" tipeado en lugar de "Distribuidora X" no sería un typo sino un
     proveedor nuevo, con su catálogo vacío y sin ninguno de los alias aprendidos.
     """
-    return catalogo.listar()
+    return catalogo.listProveedor()
 
 
 @app.post("/proveedores", response_model=Proveedor, status_code=201)
@@ -110,7 +115,7 @@ def crear_proveedor(body: ProveedorNuevo) -> Proveedor:
     usarlo sin tener que volver a pedir la lista.
     """
     try:
-        return catalogo.crear(body.nombre)
+        return catalogo.newProveedor(body.nombre)
     except ProveedorDuplicado as e:
         raise HTTPException(status_code=409, detail=str(e)) from e
     except ValueError as e:
@@ -136,7 +141,7 @@ def subir_factura(
     # Antes de escribir nada: un id que no existe es un 400, y conviene darlo
     # ahora y no después de haber guardado las fotos de una factura que no se va
     # a poder atribuir a nadie.
-    proveedor = catalogo.por_id(proveedor_id)
+    proveedor = catalogo.proveedorByID(proveedor_id)
     if proveedor is None:
         raise HTTPException(
             status_code=400,
@@ -214,7 +219,7 @@ def _factura(id_subida: str) -> tuple[dict, dict, dict]:
     # El `meta.json` guarda el id, no el nombre, así que el nombre se resuelve
     # acá: renombrar un proveedor se ve en las facturas viejas en vez de dejarlas
     # mostrando el nombre que tenía el día que las subiste.
-    proveedor = catalogo.por_id(meta["proveedor_id"])
+    proveedor = catalogo.proveedorByID(meta["proveedor_id"])
     if proveedor is None:
         # No es un 404 de esta factura: la factura está. Es que el proveedor al
         # que apuntaba ya no existe, o sea un `reset` de la base con subidas
@@ -361,3 +366,44 @@ def buscar_productos(
     propuesta del sistema para un renglón, es alguien buscando.
     """
     return _con_atributos(buscar(q, k=k)["candidatos"])
+
+
+# ---------------------------------------------------------------------------
+# chat (etapa 6 de la búsqueda conversacional)
+# ---------------------------------------------------------------------------
+
+# Un solo chat para todo el server (decidido el 07/10/2026): la β de la
+# conversación en curso vive acá, entre un request y el siguiente. Si el server
+# se reinicia —también por `--reload`— la conversación se pierde, y el mensaje
+# siguiente empieza otra. Ver `app/conversacion/chat.py`.
+chat = Chat()
+
+
+@app.post("/chat/mensaje", response_model=RespuestaChat)
+def chat_mensaje(body: MensajeCliente) -> RespuestaChat:
+    """Un mensaje del cliente → la respuesta de β, anotada en el registro.
+
+    `def` y no `async def`, como `subir_factura`: β bloquea esperando al LLM, y
+    así FastAPI la corre en su threadpool sin trabar el resto del server.
+
+    409 si llega con otro mensaje en curso: la conversación es lineal y la app
+    no manda el siguiente hasta tener la respuesta. 502 si β rompe el contrato:
+    el turno queda anotado con sus errores y el chat sigue.
+    """
+    try:
+        return RespuestaChat(**chat.mensaje(body.texto))
+    except Ocupado as e:
+        raise HTTPException(status_code=409, detail=str(e)) from e
+    except ContratoRoto as e:
+        raise HTTPException(status_code=502,
+                            detail=f"β devolvió una respuesta inválida: {e}") from e
+
+
+@app.post("/chat/reset", status_code=204)
+def chat_reset() -> None:
+    """Cierra la conversación en el registro (no borra nada) y la próxima
+    empieza de cero. 409 si hay un mensaje en curso."""
+    try:
+        chat.reset()
+    except Ocupado as e:
+        raise HTTPException(status_code=409, detail=str(e)) from e

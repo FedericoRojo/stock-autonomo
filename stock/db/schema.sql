@@ -319,3 +319,57 @@ CREATE TABLE busqueda (
 
 CREATE INDEX busqueda_proveedor ON busqueda (proveedor_id);
 CREATE INDEX busqueda_subida    ON busqueda (id_subida, fila);
+
+
+-- >>> etapa 3: registro de conversaciones
+-- ---------------------------------------------------------------------------
+-- conversacion / turno
+-- ---------------------------------------------------------------------------
+-- El registro de las conversaciones de un cliente con el sistema, turno por
+-- turno. Es el análogo de `busqueda` para el lado del cliente: de acá salen
+-- todas las métricas de la evaluación (acierto, turnos, preguntas inútiles,
+-- "no lo tenemos", "agotado", llamadas al LLM), y más adelante la confirmación
+-- a demanda (lo que el cliente eligió de una lista se vuelve alias).
+--
+-- Lo escribe `app/conversacion/registro.py`: el simulador de la etapa 3 y,
+-- más adelante, el chat. Entra a una base con datos sin reset con
+-- `python -m scripts.preparar_etapa3`, que lee este bloque entre las marcas
+-- `>>>` y `<<<` y lo aplica con IF NOT EXISTS: una sola definición.
+
+CREATE TABLE conversacion (
+  id         integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  corrida    text,                 -- la etiqueta de una tanda ("piso-1"); NULL en un chat real
+  sistema    text NOT NULL,        -- quién atendió: 'piso', 'alfa', 'beta'
+  caso       text,                 -- id de `casos_simulador.json`; NULL en un chat real
+  origen     text NOT NULL CHECK (origen IN ('simulador', 'chat')),
+  -- Lo que el cliente simulado quería: [{producto_id, agotado, descripcion}].
+  -- NULL en un chat real, donde nadie lo sabe.
+  objetivos  jsonb,
+  creada     timestamptz NOT NULL DEFAULT now(),
+  cerrada    timestamptz
+);
+
+CREATE INDEX conversacion_corrida ON conversacion (corrida);
+
+CREATE TABLE turno (
+  id               integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  conversacion_id  integer NOT NULL REFERENCES conversacion(id) ON DELETE CASCADE,
+  n                integer NOT NULL,                -- 1, 2, 3…: el orden en la charla
+  rol              text NOT NULL CHECK (rol IN ('cliente', 'sistema')),
+  texto            text NOT NULL,
+
+  -- El detalle, en jsonb por la misma razón que `busqueda.candidatos`: se
+  -- escribe una vez y se lee entero, y su forma va a cambiar con α y β.
+  --   sistema: por pedido, {pedido, texto, slots, candidatos: [{producto_id,
+  --            score}], accion, producto_id, opciones, disponible, stock,
+  --            elegido, de_lista}
+  --   cliente simulado: por objetivo, 'acepta' | 'rechaza' | 'sigue', y si
+  --            terminó la conversación
+  detalle          jsonb,
+  llamadas_llm     integer NOT NULL DEFAULT 0,
+  latencia_s       numeric,
+  creado           timestamptz NOT NULL DEFAULT now(),
+
+  UNIQUE (conversacion_id, n)
+);
+-- <<< etapa 3

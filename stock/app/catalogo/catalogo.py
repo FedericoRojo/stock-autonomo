@@ -19,7 +19,7 @@ Colapsa mayúsculas, acentos y puntuación, así que las tres variantes de arrib
 chocan contra el UNIQUE y dan 409 en vez de crear filas nuevas.
 
 Lo que NO resuelve es "Dist. X" contra "Distribuidora X": son claves distintas y
-para la base son dos proveedores. Eso lo resuelve `listar()` — que el usuario
+para la base son dos proveedores. Eso lo resuelve `listProveedor()` — que el usuario
 elija de una lista en vez de tipear. La normalización ataja el error de tipeo;
 la lista ataja el de criterio.
 """
@@ -31,7 +31,7 @@ from nucleo.texto import clave
 from ..base.db import conexion, transaccion
 from .normalizar import normalizar, numeros
 
-__all__ = ["ProveedorDuplicado", "listar", "crear", "por_id",
+__all__ = ["ProveedorDuplicado", "listProveedor", "newProveedor", "proveedorByID",
            "crear_producto", "fijar_alias_texto", "atributos_de",
            "producto_por_id", "vincular", "reasignar"]
 
@@ -47,7 +47,7 @@ class ProveedorDuplicado(Exception):
         self.existente = existente
 
 
-def listar() -> list[dict]:
+def listProveedor() -> list[dict]:
     """Todos los proveedores, por nombre.
 
     Ordenados por `clave` y no por `nombre`: con `nombre`, Postgres ordena por
@@ -61,7 +61,7 @@ def listar() -> list[dict]:
         ).fetchall()
 
 
-def crear(nombre: str) -> dict:
+def newProveedor(nombre: str) -> dict:
     """Un proveedor nuevo. Lanza `ProveedorDuplicado` si la clave ya está.
 
     Se intenta el INSERT y se mira el resultado, en vez de consultar primero si
@@ -95,7 +95,7 @@ def crear(nombre: str) -> dict:
     raise ProveedorDuplicado(existente)
 
 
-def por_id(proveedor_id: int) -> dict | None:
+def proveedorByID(proveedor_id: int) -> dict | None:
     """El proveedor, o `None` si no existe.
 
     `None` y no una excepción: quien llama ya tiene que decidir qué significa
@@ -225,7 +225,7 @@ def atributos_de(ids: list[int], cx=None) -> dict[int, dict | None]:
 
 
 def producto_por_id(producto_id: int, cx=None) -> dict | None:
-    """El producto, o `None` si no existe. Mismo criterio que `por_id`."""
+    """El producto, o `None` si no existe. Mismo criterio que `proveedorByID`."""
     with transaccion(cx) as cx:
         return cx.execute(
             "SELECT id, nombre, nombre_norm, numeros, stock, creado, actualizado "

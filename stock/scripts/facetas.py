@@ -16,7 +16,8 @@ Familias (`--familias`)
 Grupos de productos parecidos, armados ANTES de ver una faceta:
   seed     las familias de hermanos de `anotacion_productos.json` (`grupos()` de
            `scripts/evaluar.py`), las de la etapa 0. El valor esperado de cada
-           miembro es el de su atributo `eje()` en la anotación.
+           miembro es el de su atributo `eje()` en la anotación, o el de otro
+           atributo que también distinga a la familia (`aceptados_seed`).
   nuevas   `imagenes/familias_nuevas.json`, con los productos cargados con la
            app, revisado a mano. Cada familia trae sus ejes y los valores
            aceptados de cada miembro.
@@ -28,8 +29,11 @@ Por familia se mide:
              faceta el del vacío sigue en carrera.
   valores    por cada eje, la faceta que más coincide con lo esperado, y
              cuántos miembros tienen el valor aceptado. Se compara con
-             `normalizar()`, sin parecidos: lo que no coincide se imprime con
-             `--detalle` para revisarlo a ojo.
+             `normalizar()`, sin contar espacios, y aceptando que las palabras
+             de uno estén todas en el otro (`_coincide`); nada de parecidos:
+             lo que no coincide se imprime con `--detalle` para revisarlo a ojo.
+             Las reglas se agregaron el 02/10/2026, después de la primera
+             corrida, cuyos errores eran de formato de la anotación.
 
 Consultas (`--consultas`)
 -------------------------
@@ -93,19 +97,45 @@ def familias_seed(cx) -> list[dict]:
         a = por_nombre[nombres[0]]
         e = eje(a, *[por_nombre[n] for n in nombres[1:]])
         prods = _productos(cx, "nombre", nombres)
+        anots = [por_nombre[p["nombre"]] for p in prods]
         salida.append({
             "familia": " ".join(filter(None, [a["tipo"], a["marca"], a["linea"]])),
             "ejes": [e],
             "miembros": [{"id": p["producto_id"], "nombre": p["nombre"],
-                          "valores": {e: [por_nombre[p["nombre"]]["atributos"].get(e)]}}
-                         for p in prods]})
+                          "valores": {e: aceptados_seed(an, e, anots)}}
+                         for p, an in zip(prods, anots)]})
     return salida
 
 
+def aceptados_seed(a: dict, e: str, familia: list[dict]) -> list:
+    """Lo que vale como respuesta de `a` en el eje `e`: su valor en `e`, y
+    además el de cualquier otro atributo que todos los de la familia anotaron
+    y que no vale lo mismo en todos. `eje()` elige uno solo por prioridad
+    (modelo antes que capacidad), pero la perforadora se separa igual de bien
+    por las hojas que por el modelo."""
+    comunes = set.intersection(*(set(f["atributos"]) for f in familia))
+    otros = sorted(c for c in comunes - {e}
+                   if len({f["atributos"][c] for f in familia}) > 1)
+    return [a["atributos"].get(e), *(a["atributos"][c] for c in otros)]
+
+
 def _coincide(valor, aceptados: list) -> bool:
+    """Igual sin contar espacios (`cr 1220` = `CR1220`), o las palabras de uno
+    están todas en el otro (`18 mm` en `18 mm x 50 m`, `tomate` en `tomate
+    loco raton`). Por palabras enteras: `2 hojas` no está en `12 hojas`."""
     if valor is None:
         return None in aceptados
-    return normalizar(valor) in {normalizar(a) for a in aceptados if a is not None}
+    v = normalizar(valor)
+    for a in aceptados:
+        if a is None or not normalizar(a).split() or not v.split():
+            continue
+        n = normalizar(a)
+        if v.replace(" ", "") == n.replace(" ", ""):
+            return True
+        pv, pa = set(v.split()), set(n.split())
+        if pv <= pa or pa <= pv:
+            return True
+    return False
 
 
 def puntuar(fam: dict, facs: list[dict]) -> dict:

@@ -85,7 +85,7 @@ def cargar(carpeta: Path = DIR_IMAGENES) -> list[tuple[str, dict, list[dict]]]:
 
     # El mapeo trae nombres ("Ale"); la base, claves ("ale"). Se resuelve por
     # `clave()` para que la diferencia de mayúsculas no invente un proveedor.
-    por_clave = {p["clave"]: p for p in catalogo.listar()}
+    por_clave = {p["clave"]: p for p in catalogo.listProveedor()}
 
     salida = []
     for ruta in sorted(facturas.glob("*.json")):
