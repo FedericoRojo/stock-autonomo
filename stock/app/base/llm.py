@@ -97,6 +97,12 @@ def _ruta(dir_crudo: Path, firma: list, modelo: str) -> Path:
     return dir_crudo / f"{h}_{modelo.replace('/', '_').replace(':', '_')}.json"
 
 
+def _guardar(ruta: Path, sobre: dict) -> dict:
+    ruta.parent.mkdir(parents=True, exist_ok=True)
+    ruta.write_text(json.dumps(sobre, ensure_ascii=False, indent=1), encoding="utf-8")
+    return {**sobre, "cache": False}
+
+
 def proveedor(modelo: str) -> tuple[str, str]:
     """`groq:qwen/x` → `("groq", "qwen/x")`; cualquier otro → `("nvidia", modelo)`."""
     if modelo.startswith(PREFIJO_GROQ):
@@ -177,6 +183,20 @@ def _llamar_json(mensajes, esquema, nombre, modelo, max_tokens, reintentos,
     return None, error
 
 
+def _falta_uso(guardado: dict) -> bool:
+    """Una respuesta guardada antes del 06/10/2026: tiene `crudo` pero no `uso`."""
+    return not guardado.get("uso") and guardado.get("crudo") is not None
+
+
+def _completar_uso(ruta: Path, guardado: dict, llamar) -> None:
+    """Repite la llamada SÓLO para medir tokens; `crudo` sigue siendo el guardado."""
+    otra, _ = llamar()
+    if otra:
+        guardado["uso"] = otra["uso"]
+        guardado["uso_completado"] = otra["fecha"]
+        _guardar(ruta, guardado)
+
+
 def pedir_json(mensajes: list[dict], esquema: dict, nombre: str, modelo: str,
                dir_crudo: Path, firma: list, max_tokens: int = 1024,
                reintentos: int = 3, timeout: float = 300,
@@ -192,26 +212,21 @@ def pedir_json(mensajes: list[dict], esquema: dict, nombre: str, modelo: str,
     respuesta sigue siendo la guardada —el resultado no cambia—, se le agrega
     el `uso` y la próxima vez ya no se repite.
     """
+    def llamar():
+        return _llamar_json(mensajes, esquema, nombre, modelo, max_tokens,
+                            reintentos, timeout)
+
     ruta = _ruta(dir_crudo, firma, modelo)
     if ruta.exists():
         guardado = json.loads(ruta.read_text(encoding="utf-8"))
-        if completar_uso and not guardado.get("uso") and guardado.get("crudo") is not None:
-            otra, _ = _llamar_json(mensajes, esquema, nombre, modelo, max_tokens,
-                                   reintentos, timeout)
-            if otra:
-                guardado["uso"] = otra["uso"]
-                guardado["uso_completado"] = otra["fecha"]
-                ruta.write_text(json.dumps(guardado, ensure_ascii=False, indent=1),
-                                encoding="utf-8")
+        if completar_uso and _falta_uso(guardado):
+            _completar_uso(ruta, guardado, llamar)
         return {**guardado, "cache": True}
 
-    sobre, error = _llamar_json(mensajes, esquema, nombre, modelo, max_tokens,
-                                reintentos, timeout)
+    sobre, error = llamar()
     if sobre is None:
         return {"modelo": modelo, "crudo": None, "error": error, "cache": False}
-    ruta.parent.mkdir(parents=True, exist_ok=True)
-    ruta.write_text(json.dumps(sobre, ensure_ascii=False, indent=1), encoding="utf-8")
-    return {**sobre, "cache": False}
+    return _guardar(ruta, sobre)
 
 
 def _tool_use_failed(e) -> dict | None:
@@ -245,11 +260,6 @@ def pedir_herramientas(mensajes: list[dict], herramientas: list[dict], tool_choi
     if ruta.exists():
         return {**json.loads(ruta.read_text(encoding="utf-8")), "cache": True}
 
-    def guardar(sobre: dict) -> dict:
-        ruta.parent.mkdir(parents=True, exist_ok=True)
-        ruta.write_text(json.dumps(sobre, ensure_ascii=False, indent=1), encoding="utf-8")
-        return {**sobre, "cache": False}
-
     nombre, modelo_api = proveedor(modelo)
     cliente = _cliente(nombre).with_options(timeout=timeout, max_retries=0)
     error = None
@@ -264,7 +274,7 @@ def pedir_herramientas(mensajes: list[dict], herramientas: list[dict], tool_choi
             codigo = getattr(e, "status_code", None)
             fallida = _tool_use_failed(e)
             if fallida is not None:
-                return guardar({
+                return _guardar(ruta, {
                     "modelo": modelo, "intentos": intento,
                     "latencia_s": round(time.time() - t0, 2), "mensaje": None,
                     "falla_modelo": "tool_use_failed",
@@ -280,7 +290,7 @@ def pedir_herramientas(mensajes: list[dict], herramientas: list[dict], tool_choi
                 continue
             break
         m = r.choices[0].message
-        return guardar({
+        return _guardar(ruta, {
             "modelo": modelo, "intentos": intento,
             "latencia_s": round(time.time() - t0, 2),
             "mensaje": {"content": m.content,
