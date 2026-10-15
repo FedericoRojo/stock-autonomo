@@ -36,6 +36,14 @@ con una de NVIDIA del mismo modelo.
 la misma caché y los mismos reintentos, pero con `tools` en vez de un esquema
 de respuesta: devuelve el mensaje del modelo (texto y llamadas a herramientas)
 y los tokens usados. Quien llama arma la vuelta de las herramientas.
+
+**`tool_use_failed`** (etapa 7.2, α2). Con `tool_choice="required"`, si el
+modelo escribe texto en vez de llamar a una herramienta, Groq contesta un 400
+con `code: "tool_use_failed"` y lo que intentó escribir en `failed_generation`.
+Es una falla del modelo, no del proveedor: no se reintenta (con temperatura 0
+saldría igual), el sobre trae `falla_modelo` y `texto_fallido`, y se guarda en
+el caché como cualquier respuesta, para que una corrida repetida dé lo mismo.
+La forma es la documentada por Groq: la prueba previa (7.1) no la pudo provocar.
 """
 
 from __future__ import annotations
@@ -206,6 +214,18 @@ def pedir_json(mensajes: list[dict], esquema: dict, nombre: str, modelo: str,
     return {**sobre, "cache": False}
 
 
+def _tool_use_failed(e) -> dict | None:
+    """El cuerpo del 400 `tool_use_failed`, o None si el error es otro. El SDK
+    deja en `body` lo de adentro de `{"error": ...}`; se aceptan las dos formas."""
+    cuerpo = getattr(e, "body", None)
+    if isinstance(cuerpo, dict) and isinstance(cuerpo.get("error"), dict):
+        cuerpo = cuerpo["error"]
+    if (getattr(e, "status_code", None) == 400 and isinstance(cuerpo, dict)
+            and cuerpo.get("code") == "tool_use_failed"):
+        return cuerpo
+    return None
+
+
 def pedir_herramientas(mensajes: list[dict], herramientas: list[dict], tool_choice,
                        modelo: str, dir_crudo: Path, firma: list, max_tokens: int = 300,
                        reintentos: int = 3, timeout: float = 120) -> dict:
@@ -214,14 +234,21 @@ def pedir_herramientas(mensajes: list[dict], herramientas: list[dict], tool_choi
     salida}, latencia_s, intentos, cache}`.
 
     `argumentos` es el JSON tal como lo escribió el modelo, sin validar.
-    `mensaje` es None si no hubo respuesta; `error` dice por qué. Las
-    herramientas van como vienen: tienen que traer ya el esquema estricto.
+    `mensaje` es None si no hubo respuesta; `error` dice por qué. Si fue un
+    `tool_use_failed`, el sobre trae además `falla_modelo` y `texto_fallido` y
+    queda en el caché. Las herramientas van como vienen: tienen que traer ya
+    el esquema estricto.
     """
     import openai
 
     ruta = _ruta(dir_crudo, firma, modelo)
     if ruta.exists():
         return {**json.loads(ruta.read_text(encoding="utf-8")), "cache": True}
+
+    def guardar(sobre: dict) -> dict:
+        ruta.parent.mkdir(parents=True, exist_ok=True)
+        ruta.write_text(json.dumps(sobre, ensure_ascii=False, indent=1), encoding="utf-8")
+        return {**sobre, "cache": False}
 
     nombre, modelo_api = proveedor(modelo)
     cliente = _cliente(nombre).with_options(timeout=timeout, max_retries=0)
@@ -235,6 +262,15 @@ def pedir_herramientas(mensajes: list[dict], herramientas: list[dict], tool_choi
                 extra_body=EXTRA.get(modelo))
         except (openai.APIStatusError, openai.APIConnectionError) as e:
             codigo = getattr(e, "status_code", None)
+            fallida = _tool_use_failed(e)
+            if fallida is not None:
+                return guardar({
+                    "modelo": modelo, "intentos": intento,
+                    "latencia_s": round(time.time() - t0, 2), "mensaje": None,
+                    "falla_modelo": "tool_use_failed",
+                    "texto_fallido": fallida.get("failed_generation"),
+                    "error": "400 tool_use_failed", "uso": None,
+                    "fecha": datetime.now().astimezone().isoformat(timespec="seconds")})
             error = f"{codigo} {str(e)[:200]}"
             if codigo == 429:
                 time.sleep(_espera(e, intento))
@@ -244,15 +280,13 @@ def pedir_herramientas(mensajes: list[dict], herramientas: list[dict], tool_choi
                 continue
             break
         m = r.choices[0].message
-        sobre = {"modelo": modelo, "intentos": intento,
-                 "latencia_s": round(time.time() - t0, 2),
-                 "mensaje": {"content": m.content,
-                             "tool_calls": [{"id": c.id, "nombre": c.function.name,
-                                             "argumentos": c.function.arguments}
-                                            for c in m.tool_calls or []]},
-                 "uso": _uso(r),
-                 "fecha": datetime.now().astimezone().isoformat(timespec="seconds")}
-        ruta.parent.mkdir(parents=True, exist_ok=True)
-        ruta.write_text(json.dumps(sobre, ensure_ascii=False, indent=1), encoding="utf-8")
-        return {**sobre, "cache": False}
+        return guardar({
+            "modelo": modelo, "intentos": intento,
+            "latencia_s": round(time.time() - t0, 2),
+            "mensaje": {"content": m.content,
+                        "tool_calls": [{"id": c.id, "nombre": c.function.name,
+                                        "argumentos": c.function.arguments}
+                                       for c in m.tool_calls or []]},
+            "uso": _uso(r),
+            "fecha": datetime.now().astimezone().isoformat(timespec="seconds")})
     return {"modelo": modelo, "mensaje": None, "error": error, "cache": False}

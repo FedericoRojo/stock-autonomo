@@ -341,3 +341,69 @@ def test_pedir_herramientas_arma_el_sobre_y_lo_cachea(tmp_path, monkeypatch):
     # la segunda vez sale del caché, sin llamar
     otra = llm.pedir_herramientas(*args)
     assert otra["cache"] is True and otra["mensaje"] == sobre["mensaje"] and len(pedidos) == 1
+
+
+# ---------------------------------------------------------------------------
+# 7.2: el 400 `tool_use_failed` de Groq, con un cliente OpenAI falso
+# ---------------------------------------------------------------------------
+
+def _cliente_que_falla(monkeypatch, cuerpo: dict):
+    """Un cliente que siempre contesta un 400 con `cuerpo`, como lo deja el
+    SDK en `body` (lo de adentro de `{"error": ...}`). Devuelve las llamadas."""
+    import httpx
+    import openai
+
+    from app.base import llm
+
+    pedidos = []
+
+    class Completions:
+        def create(self, **kw):
+            pedidos.append(kw)
+            respuesta = httpx.Response(400, request=httpx.Request("POST", "http://groq"))
+            raise openai.BadRequestError(cuerpo["message"], response=respuesta, body=cuerpo)
+
+    class Cliente:
+        chat = SimpleNamespace(completions=Completions())
+
+        def with_options(self, **kw):
+            return self
+
+    monkeypatch.setattr(llm, "_cliente", lambda nombre: Cliente())
+    monkeypatch.setattr(llm.time, "sleep", lambda s: None)
+    return pedidos
+
+
+def test_tool_use_failed_es_falla_del_modelo_sin_reintentos_y_cacheada(tmp_path, monkeypatch):
+    from app.base import llm
+
+    pedidos = _cliente_que_falla(monkeypatch, {
+        "message": "Failed to call a function. Please adjust your prompt.",
+        "type": "invalid_request_error", "code": "tool_use_failed",
+        "failed_generation": "¡Hola! Sí, tenemos la verde pastel."})
+    args = ([{"role": "user", "content": "hola"}], HERRAMIENTAS, "required", MODELO_ALFA,
+            tmp_path, ["firma"])
+    sobre = llm.pedir_herramientas(*args)
+    assert len(pedidos) == 1
+    assert sobre["mensaje"] is None and sobre["cache"] is False
+    assert sobre["falla_modelo"] == "tool_use_failed"
+    assert sobre["texto_fallido"] == "¡Hola! Sí, tenemos la verde pastel."
+    assert sobre["error"] == "400 tool_use_failed" and sobre["uso"] is None
+    # la segunda vez sale del caché, sin llamar
+    otra = llm.pedir_herramientas(*args)
+    assert otra["cache"] is True and otra["falla_modelo"] == "tool_use_failed"
+    assert len(pedidos) == 1
+
+
+def test_otro_400_sigue_como_antes_sin_falla_del_modelo_ni_cache(tmp_path, monkeypatch):
+    from app.base import llm
+
+    pedidos = _cliente_que_falla(monkeypatch, {
+        "message": "tool_choice no válido", "type": "invalid_request_error",
+        "code": "invalid_value"})
+    args = ([{"role": "user", "content": "hola"}], HERRAMIENTAS, "required", MODELO_ALFA,
+            tmp_path, ["firma"])
+    sobre = llm.pedir_herramientas(*args)
+    assert len(pedidos) == 1
+    assert sobre["mensaje"] is None and sobre["error"].startswith("400")
+    assert "falla_modelo" not in sobre and not list(tmp_path.iterdir())

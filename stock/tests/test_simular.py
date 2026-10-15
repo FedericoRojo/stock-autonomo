@@ -6,7 +6,7 @@ forma de `registro.leer()`.
 from __future__ import annotations
 
 from app.base.llm import PREFIJO_GROQ, _espera, _ruta, estricto, proveedor
-from scripts.simular import (SISTEMAS, controles, corte, de_la_mitad, metricas,
+from scripts.simular import (SISTEMAS, _compactados, controles, corte, de_la_mitad, metricas,
                              nombre_sistema, por_objetivo, preguntas, seleccionar)
 
 
@@ -196,9 +196,26 @@ def test_un_sistema_nuevo_por_caso():
     assert SISTEMAS["alfa"]("groq:otro/modelo").modelo == "groq:otro/modelo"
 
 
+def test_un_alfa2_nuevo_por_caso():
+    uno, otro = SISTEMAS["alfa2"](None), SISTEMAS["alfa2"](None)
+    assert uno is not otro and uno.mensajes is not otro.mensajes
+    assert uno.vistos is not otro.vistos
+    assert SISTEMAS["alfa2"]("groq:otro/modelo").modelo == "groq:otro/modelo"
+
+
+def test_ver_muestra_lo_que_compacto_alfa2():
+    d = {"estado": {"compactados": [{"pedido": 0, "busquedas": 1},
+                                    {"pedido": 2, "busquedas": 3}]}}
+    assert _compactados(d) == ["compactó #0 (1 búsqueda)", "compactó #2 (3 búsquedas)"]
+    assert _compactados({"estado": {"pedidos": [{"pedido": 0}]}}) == []   # el de β
+    assert _compactados({}) == []
+
+
 def test_nombre_del_sistema_lleva_el_modelo():
     from app.conversacion.alfa import MODELO_ALFA
     assert nombre_sistema("alfa", None) == f"alfa:{MODELO_ALFA}"
+    assert nombre_sistema("alfa2", None) == f"alfa2:{MODELO_ALFA}"
+    assert nombre_sistema("alfa2", "groq:x") == "alfa2:groq:x"
     assert nombre_sistema("piso", None) == "piso"
     assert nombre_sistema("piso", "groq:x") == "piso:groq:x"
 

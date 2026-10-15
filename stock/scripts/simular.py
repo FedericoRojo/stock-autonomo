@@ -5,6 +5,7 @@
     python -m scripts.simular --casos --sistema alfa --corrida alfa-1
     python -m scripts.simular --casos --sistema alfa --corrida prueba --solo c03-b,c11
     python -m scripts.simular --casos --sistema beta --corrida beta-1
+    python -m scripts.simular --casos --sistema alfa2 --corrida alfa2-piloto --solo c01,c03-b
     python -m scripts.simular --informe --corrida piso-qwen-1,alfa-1
     python -m scripts.simular --informe --corrida piso-qwen-1,alfa-piloto,beta-1 --solo c01,c11
     python -m scripts.simular --ver --corrida alfa-1
@@ -39,9 +40,11 @@ comparar β con los 6 del piloto de α).
 Sistemas
 --------
 `SISTEMAS` tiene fábricas, no funciones: cada caso recibe un sistema nuevo,
-porque `Alfa` y `Beta` recuerdan su conversación. `--modelo` es el de
-`interpretar` en el piso, el del agente en α (por defecto `MODELO_ALFA`) y el de
-las tres llamadas de β (por defecto `MODELO_BETA`).
+porque `Alfa`, `Alfa2` y `Beta` recuerdan su conversación (α2, la transcripción
+entera). `--modelo` es el de `interpretar` en el piso, el del agente en α y α2
+(por defecto `MODELO_ALFA`) y el de las tres llamadas de β (por defecto
+`MODELO_BETA`). En `--ver`, un turno de α2 que borró búsquedas de pedidos
+cerrados (etapa 7) lleva la línea `compactó #<pedido> (<n> búsquedas)`.
 
 Métricas (todas salen de las acciones del sistema, nunca del texto)
 -------------------------------------------------------------------
@@ -80,6 +83,7 @@ from statistics import median
 from app.base.db import SinBaseDeDatos, conexion
 from app.conversacion import registro
 from app.conversacion.alfa import AVISO_SIN_RESPUESTA, MODELO_ALFA, Alfa
+from app.conversacion.alfa2 import Alfa2
 from app.conversacion.beta import MODELO_BETA, Beta
 from app.conversacion.simulacion import bucle, nombre_visible, sistema_piso
 from scripts.catalogo import DIR_IMAGENES
@@ -93,14 +97,15 @@ RUTA_CASOS = DIR_IMAGENES / "casos_simulador.json"
 SISTEMAS = {
     "piso": lambda modelo: partial(sistema_piso, modelo=modelo) if modelo else sistema_piso,
     "alfa": lambda modelo: Alfa(modelo=modelo),
+    "alfa2": lambda modelo: Alfa2(modelo=modelo),
     "beta": lambda modelo: Beta(modelo=modelo),
 }
 
 
 def nombre_sistema(sistema: str, modelo: str | None) -> str:
-    """Lo que queda en `conversacion.sistema`. α lleva siempre su modelo."""
-    if sistema == "alfa":
-        return f"alfa:{modelo or MODELO_ALFA}"
+    """Lo que queda en `conversacion.sistema`. α y α2 llevan siempre su modelo."""
+    if sistema in ("alfa", "alfa2"):
+        return f"{sistema}:{modelo or MODELO_ALFA}"
     if sistema == "beta":
         return f"beta:{modelo or MODELO_BETA}"
     return f"{sistema}:{modelo}" if modelo else sistema
@@ -489,6 +494,15 @@ def _accion_legible(a: dict, nombres: dict[int, str]) -> str:
     return linea + f"   ({len(a.get('candidatos') or [])} candidatos)"
 
 
+def _compactados(detalle: dict) -> list[str]:
+    """Las líneas de `--ver` para lo que α2 compactó en el turno (etapa 7). El
+    `estado` de β trae otra cosa y no da ninguna."""
+    estado = detalle.get("estado") or {}
+    return [f"compactó #{c['pedido']} ({c['busquedas']} "
+            f"{'búsqueda' if c['busquedas'] == 1 else 'búsquedas'})"
+            for c in estado.get("compactados") or []]
+
+
 def ver(corrida: str | None, solo: set[str] | None = None, *, chat: bool = False,
         desde: str | None = None) -> int:
     """Las conversaciones de una corrida, o las del chat (`chat=True`), turno por turno.
@@ -533,6 +547,8 @@ def ver(corrida: str | None, solo: set[str] | None = None, *, chat: bool = False
                 print(f"      buscar #{b['pedido']} \"{consulta}\" → {b['ids']}")
             for a in d.get("acciones") or []:
                 print(f"      {_accion_legible(a, nombres)}")
+            for linea in _compactados(d):
+                print(f"      {linea}")
             for av in d.get("avisos") or []:
                 print(f"      aviso: {av}")
             for e in d.get("errores") or []:
@@ -562,7 +578,8 @@ def main(argv: list[str]) -> int:
                     help="con --ver: las conversaciones del chat del celular, en vez de "
                          "una corrida")
     ap.add_argument("--desde", help="con --ver --origen chat: desde esta fecha (2026-10-08)")
-    ap.add_argument("--modelo", help="el de interpretar en el piso, el del agente en alfa, "
+    ap.add_argument("--modelo", help="el de interpretar en el piso, el del agente en alfa "
+                                     "y alfa2, "
                                      "el de beta (p. ej. groq:qwen/qwen3.8-27b)")
     ap.add_argument("--solo", help="ids de casos separados por coma")
     ap.add_argument("--todos", action="store_true",
