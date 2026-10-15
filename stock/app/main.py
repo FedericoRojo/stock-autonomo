@@ -15,7 +15,8 @@
     GET  /productos?q=                 búsqueda manual, para cuando ningún
                                        candidato sirve
 
-    POST /chat/mensaje                 un mensaje del cliente → la respuesta de β;
+    POST /chat/mensaje                 un mensaje del cliente → la respuesta de β
+                                       (o de α2, con SISTEMA_CHAT=alfa2 en el .env);
                                        409 si hay otro en curso
     POST /chat/reset                   la próxima conversación empieza de cero
 
@@ -54,7 +55,7 @@ from .base.entorno import CORS_ORIGENES
 from .catalogo import catalogo
 from .catalogo.buscar import buscar
 from .catalogo.catalogo import ProveedorDuplicado
-from .conversacion.chat import Chat, ContratoRoto, Ocupado
+from .conversacion.chat import Chat, ContratoRoto, Ocupado, sistema_del_chat
 from .esquemas import (Candidato, CandidatosFactura, CandidatosRenglon,
                        ConfirmacionFactura, MensajeCliente, Proveedor, ProveedorNuevo,
                        RespuestaChat, RespuestaFactura, ResumenConfirmacion)
@@ -372,11 +373,13 @@ def buscar_productos(
 # chat (etapa 6 de la búsqueda conversacional)
 # ---------------------------------------------------------------------------
 
-# Un solo chat para todo el server (decidido el 07/10/2026): la β de la
+# Un solo chat para todo el server (decidido el 07/10/2026): el sistema de la
 # conversación en curso vive acá, entre un request y el siguiente. Si el server
 # se reinicia —también por `--reload`— la conversación se pierde, y el mensaje
-# siguiente empieza otra. Ver `app/conversacion/chat.py`.
-chat = Chat()
+# siguiente empieza otra. Contesta β, o α2 con `SISTEMA_CHAT=alfa2` en el .env
+# (14/10/2026). Ver `app/conversacion/chat.py`.
+_fabrica, _nombre = sistema_del_chat()
+chat = Chat(sistema_=_fabrica, nombre_sistema=_nombre)
 
 
 @app.post("/chat/mensaje", response_model=RespuestaChat)

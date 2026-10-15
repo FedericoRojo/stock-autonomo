@@ -36,18 +36,34 @@ repite llamadas del caché sólo para medir tokens.
 
 `reset()` cierra la conversación en el registro y descarta la `Beta`; no borra
 nada de la base, que queda para medir (`simular.py --ver --origen chat`).
+
+Qué sistema contesta (14/10/2026)
+---------------------------------
+β por defecto. Con `SISTEMA_CHAT=alfa2` en el `.env`, contesta α2 (etapa 7):
+`sistema_del_chat()` da la fábrica y el nombre que queda en el registro
+(`alfa2:<modelo>`), así sus conversaciones no se mezclan con las de β. `Chat`
+no cambia: cualquier sistema que cumpla el contrato y recuerde su conversación
+en la instancia sirve. Se lee al levantar el server; para cambiarlo, se
+reinicia. Un valor que no es `beta` ni `alfa2` no deja arrancar.
 """
 
 from __future__ import annotations
 
+import os
 import threading
 import time
+from collections.abc import Callable
 
 from . import registro
+from .alfa import MODELO_ALFA
+from .alfa2 import Alfa2
 from .beta import MODELO_BETA, Beta
 from .simulacion import detalle_sistema, validar_respuesta
 
-__all__ = ["Chat", "Ocupado", "ContratoRoto", "nueva_beta"]
+__all__ = ["Chat", "Ocupado", "ContratoRoto", "nueva_beta", "sistema_del_chat",
+           "SISTEMAS_CHAT"]
+
+SISTEMAS_CHAT = ("beta", "alfa2")
 
 
 class Ocupado(Exception):
@@ -64,6 +80,18 @@ class ContratoRoto(Exception):
 
 def nueva_beta() -> Beta:
     return Beta(completar_uso=False)
+
+
+def sistema_del_chat(nombre: str | None = None) -> tuple[Callable, str]:
+    """`SISTEMA_CHAT` del `.env` (o `nombre`) → `(fábrica, nombre en el registro)`."""
+    if nombre is None:
+        nombre = os.environ.get("SISTEMA_CHAT", "")
+    nombre = nombre.strip().lower() or "beta"
+    if nombre == "beta":
+        return nueva_beta, f"beta:{MODELO_BETA}"
+    if nombre == "alfa2":
+        return Alfa2, f"alfa2:{MODELO_ALFA}"
+    raise ValueError(f"SISTEMA_CHAT tiene que ser uno de {SISTEMAS_CHAT}, no {nombre!r}")
 
 
 class Chat:

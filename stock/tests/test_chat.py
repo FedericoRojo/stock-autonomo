@@ -11,7 +11,9 @@ from __future__ import annotations
 import pytest
 
 from app.conversacion.beta import MODELO_BETA
-from app.conversacion.chat import Chat, ContratoRoto, Ocupado, nueva_beta
+from app.conversacion.alfa import MODELO_ALFA
+from app.conversacion.alfa2 import Alfa2
+from app.conversacion.chat import Chat, ContratoRoto, Ocupado, nueva_beta, sistema_del_chat
 from app.conversacion.simulacion import detalle_sistema
 
 
@@ -197,3 +199,43 @@ def test_el_lock_se_libera_aunque_beta_falle():
 
 def test_nueva_beta_no_completa_uso():
     assert nueva_beta().completar_uso is False
+
+
+# ---------------------------------------------------------------------------
+# qué sistema contesta: SISTEMA_CHAT (14/10/2026)
+# ---------------------------------------------------------------------------
+
+def test_sin_sistema_chat_contesta_beta(monkeypatch):
+    monkeypatch.delenv("SISTEMA_CHAT", raising=False)
+    assert sistema_del_chat() == (nueva_beta, f"beta:{MODELO_BETA}")
+    monkeypatch.setenv("SISTEMA_CHAT", "")
+    assert sistema_del_chat() == (nueva_beta, f"beta:{MODELO_BETA}")
+
+
+def test_con_sistema_chat_alfa2_contesta_alfa2(monkeypatch):
+    monkeypatch.setenv("SISTEMA_CHAT", " Alfa2 ")
+    assert sistema_del_chat() == (Alfa2, f"alfa2:{MODELO_ALFA}")
+
+
+def test_un_sistema_chat_desconocido_no_deja_arrancar():
+    with pytest.raises(ValueError, match="alfa"):
+        sistema_del_chat("gamma")
+
+
+def test_alfa2_en_el_chat_recibe_cada_mensaje_una_vez():
+    from tests.test_alfa import Guion, _accion, _buscar, _contestar, _llamada, _sobre, _stock
+
+    guion = Guion(_sobre(_llamada("buscar", id_="b1", pedido=0, consulta="globo rojo")),
+                  _sobre(_contestar(_accion(0, "listar", opciones=[1, 2]), id_="k1",
+                                    texto="¿1. N°9 o 2. metalizado?")),
+                  _sobre(_contestar(_accion(0, "responder", producto_id=1, disponible=True),
+                                    id_="k2", texto="El N°9 está disponible.")))
+    reg = RegistroFalso()
+    chat = Chat(sistema_=lambda: Alfa2(llamar_=guion, buscar_=_buscar, stock_=_stock,
+                                       dir_crudo=None),
+                nombre_sistema="alfa2:x", registro_=reg)
+    chat.mensaje("tenés globos rojos?")
+    assert chat.mensaje("el N°9")["texto"] == "El N°9 está disponible."
+    assert reg.conversaciones[1]["sistema"] == "alfa2:x"
+    usuario = [m["content"] for m in guion.vistas[2]["mensajes"] if m["role"] == "user"]
+    assert usuario == ["tenés globos rojos?", "el N°9"]
