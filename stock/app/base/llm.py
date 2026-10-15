@@ -132,14 +132,20 @@ def _cliente(nombre: str):
     return get_client()
 
 
-def _espera(e, intento: int) -> float:
-    """Lo que pide el `retry-after` de un 429, o la espera creciente de siempre."""
-    respuesta = getattr(e, "response", None)
-    pedido = respuesta.headers.get("retry-after") if respuesta is not None else None
-    try:
-        return min(float(pedido) + 1, ESPERA_MAX)
-    except (TypeError, ValueError):
-        return 5 * intento ** 2
+def _espera(e, intento: int) -> float | None:
+    """Cuánto esperar antes de reintentar, o None si no hay que reintentar:
+    un 4xx que no es 429 es un pedido mal armado y saldría igual."""
+    codigo = getattr(e, "status_code", None)
+    if codigo is not None and codigo < 500 and codigo != 429:
+        return None
+    if codigo == 429:
+        respuesta = getattr(e, "response", None)
+        pedido = respuesta.headers.get("retry-after") if respuesta is not None else None
+        try:
+            return min(float(pedido) + 1, ESPERA_MAX)
+        except (TypeError, ValueError):
+            pass
+    return 5 * intento ** 2
 
 
 def _uso(r) -> dict:
@@ -157,8 +163,9 @@ def _llamar_json(mensajes, esquema, nombre, modelo, max_tokens, reintentos,
     cliente = _cliente(proveedor_).with_options(timeout=timeout, max_retries=0)
     if proveedor_ == "groq":
         esquema = estricto(esquema)
-    error = None
+    error, espera = None, 0
     for intento in range(1, reintentos + 2):
+        time.sleep(espera)   # la que pidió la falla anterior; tras la última no se espera
         t0 = time.time()
         try:
             r = cliente.chat.completions.create(
@@ -169,13 +176,10 @@ def _llamar_json(mensajes, esquema, nombre, modelo, max_tokens, reintentos,
         except (openai.APIStatusError, openai.APIConnectionError) as e:
             codigo = getattr(e, "status_code", None)
             error = f"{codigo} {str(e)[:200]}"
-            if codigo == 429:
-                time.sleep(_espera(e, intento))
-                continue
-            if codigo is None or codigo >= 500:
-                time.sleep(5 * intento ** 2)
-                continue
-            break
+            espera = _espera(e, intento)
+            if espera is None:
+                break
+            continue
         return {"modelo": modelo, "intentos": intento,
                 "latencia_s": round(time.time() - t0, 2),
                 "crudo": r.choices[0].message.content, "uso": _uso(r),
@@ -262,8 +266,9 @@ def pedir_herramientas(mensajes: list[dict], herramientas: list[dict], tool_choi
 
     nombre, modelo_api = proveedor(modelo)
     cliente = _cliente(nombre).with_options(timeout=timeout, max_retries=0)
-    error = None
+    error, espera = None, 0
     for intento in range(1, reintentos + 2):
+        time.sleep(espera)   # la que pidió la falla anterior; tras la última no se espera
         t0 = time.time()
         try:
             r = cliente.chat.completions.create(
@@ -282,13 +287,10 @@ def pedir_herramientas(mensajes: list[dict], herramientas: list[dict], tool_choi
                     "error": "400 tool_use_failed", "uso": None,
                     "fecha": datetime.now().astimezone().isoformat(timespec="seconds")})
             error = f"{codigo} {str(e)[:200]}"
-            if codigo == 429:
-                time.sleep(_espera(e, intento))
-                continue
-            if codigo is None or codigo >= 500:
-                time.sleep(5 * intento ** 2)
-                continue
-            break
+            espera = _espera(e, intento)
+            if espera is None:
+                break
+            continue
         m = r.choices[0].message
         return _guardar(ruta, {
             "modelo": modelo, "intentos": intento,
