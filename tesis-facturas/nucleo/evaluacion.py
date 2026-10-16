@@ -5,15 +5,16 @@ tolerancia — mayúsculas, acentos, espacios — es trabajo de este módulo, y 
 ninguno de los otros: mezclarlo con la normalización haría que el documento
 canónico guardara valores ya deformados para una comparación puntual.
 
-Tres preguntas, dos baratas y una cara:
+Cuatro preguntas, tres baratas y una cara:
 
     validar_aritmetica(doc)              ¿cierra cantidad x precio = importe?
     validar_totales(doc)                 ¿la suma de los items da el total?
+    detectar_iva(doc)                    ¿la suma da el total, o el total con 21%?
     comparar_items(doc, doc_truth)       ¿coincide con lo que dice el papel?
 
-Las dos primeras no necesitan ground truth: se contestan mirando un documento
+Las tres primeras no necesitan ground truth: se contestan mirando un documento
 solo, y sirven para ver dónde está roto el pipeline antes de compararlo contra
-nada. La tercera es la que produce los números de la tesis.
+nada. La última es la que produce los números de la tesis.
 """
 
 from __future__ import annotations
@@ -23,7 +24,13 @@ import pandas as pd
 from .esquema import CAMPOS_ESENCIALES, ITEM_NUMERICOS
 from .texto import colapsar_espacios, sin_acentos
 
-__all__ = ["validar_aritmetica", "validar_totales", "comparar_items"]
+__all__ = ["validar_aritmetica", "validar_totales", "detectar_iva",
+           "comparar_items"]
+
+
+def _cerca(a: float, b: float, tol_abs: float, tol_rel: float) -> bool:
+    """Igualdad de importes con tolerancia absoluta y relativa a la vez."""
+    return abs(a - b) <= max(tol_abs, tol_rel * abs(b or 1))
 
 
 def validar_aritmetica(doc: dict, tol_rel: float = 0.01) -> pd.DataFrame:
@@ -82,9 +89,6 @@ def validar_totales(doc: dict, tol_abs: float = 1.0,
     suma = round(sum(importes), 2) if importes else None
     faltan = len(doc["items"]) - len(importes)
 
-    def cerca(a, b):
-        return abs(a - b) <= max(tol_abs, tol_rel * abs(b or 1))
-
     neto_esperado = None
     if suma is not None:
         neto_esperado = round(suma - (t["descuento"] or 0), 2)
@@ -106,7 +110,7 @@ def validar_totales(doc: dict, tol_abs: float = 1.0,
 
     if t["total"] is None or total_esperado is None or faltan:
         estado = "incompleta"
-    elif cerca(t["total"], total_esperado):
+    elif _cerca(t["total"], total_esperado, tol_abs, tol_rel):
         estado = "ok"
     else:
         estado = "falla"
@@ -129,6 +133,31 @@ def validar_totales(doc: dict, tol_abs: float = 1.0,
     }
 
 
+def detectar_iva(doc: dict, tol_abs: float = 1.0, tol_rel: float = 0.005) -> str:
+    """¿Los precios de fila traen el IVA adentro? Lo dice la suma, no el flag.
+
+        suma de las filas ≈ total           → "iva_incluido"
+        suma de las filas × 1,21 ≈ total    → "iva_no_incluido"
+        ninguna de las dos                  → "indistinguible"
+
+    Es un chequeo simple a propósito: no mira descuento global, percepciones ni
+    el IVA impreso, y sólo prueba la alícuota del 21%. Por eso una factura con
+    descuento global (factura4: 12.396,70 × 1,21 da 15.000 contra 13.500,01)
+    sale "indistinguible", y está bien que así sea: es un aviso, no un veredicto.
+    Sin total o sin importes también es "indistinguible".
+    """
+    total = doc["totales"]["total"]
+    importes = [it["importe"] for it in doc["items"] if it["importe"] is not None]
+    if total is None or not importes:
+        return "indistinguible"
+    suma = sum(importes)
+    if _cerca(suma, total, tol_abs, tol_rel):
+        return "iva_incluido"
+    if _cerca(suma * 1.21, total, tol_abs, tol_rel):
+        return "iva_no_incluido"
+    return "indistinguible"
+
+
 def _comparable(campo: str, v):
     """Valor listo para comparar: los números por valor, el texto sin ruido."""
     if v is None:
@@ -148,72 +177,126 @@ def comparar_items(doc_pipeline: dict, doc_truth: dict,
     aparte: una fila fusionada aparece como un item de más y uno faltante, y
     eso no se puede esconder dentro de un promedio por campo.
     """
-    pend_p = list(enumerate(doc_pipeline["items"]))
-    pend_t = list(enumerate(doc_truth["items"]))
-    pares: list[tuple[dict, dict]] = []
-
-    por_codigo: dict[str, list[int]] = {}
-    for j, it in pend_t:
-        c = _comparable("codigo", it["codigo"])
-        if c:
-            por_codigo.setdefault(c, []).append(j)
-
-    usados_t: set[int] = set()
-    resto_p = []
-    for _, it in pend_p:
-        c = _comparable("codigo", it["codigo"])
-        libres = [j for j in por_codigo.get(c, []) if j not in usados_t] if c else []
-        if libres:
-            j = libres[0]
-            usados_t.add(j)
-            pares.append((it, doc_truth["items"][j]))
-        else:
-            resto_p.append(it)
-
-    resto_t = [it for j, it in pend_t if j not in usados_t]
-    for it_p, it_t in zip(resto_p, resto_t):
-        pares.append((it_p, it_t))
-
-    conteo = {c: {"ok": 0, "contiene": 0, "mal": 0, "faltante": 0} for c in campos}
-    errores = []
-    for it_p, it_t in pares:
-        for c in campos:
-            vp, vt = _comparable(c, it_p[c]), _comparable(c, it_t[c])
-            if vt is None:
-                continue
-            if vp is None:
-                conteo[c]["faltante"] += 1
-            elif vp == vt:
-                conteo[c]["ok"] += 1
-            else:
-                # "contiene": el valor correcto está adentro de lo leído, con
-                # algo pegado. Separa perder un dato de arrastrar basura, que
-                # son dos problemas distintos con dos soluciones distintas.
-                # En factura1 caen acá 11 de 12 descripciones, por dos causas
-                # que conviene no confundir: 4 traen el código de PROVEEDOR
-                # adelante porque el OCR devuelve las dos cajas tocándose (el
-                # dato está, la columna no), y 10 traen una cola que el ground
-                # truth no cargó (el código de empaque: '... B12', '... B240').
-                # La primera es un error del pipeline; la segunda, del corpus.
-                if isinstance(vt, str) and isinstance(vp, str) and vt in vp:
-                    conteo[c]["contiene"] += 1
-                else:
-                    conteo[c]["mal"] += 1
-                errores.append({"campo": c, "esperado": it_t[c], "leido": it_p[c],
-                                "codigo": it_t["codigo"]})
-
-    filas_res = []
-    for c, v in conteo.items():
-        total = max(1, v["ok"] + v["contiene"] + v["mal"] + v["faltante"])
-        filas_res.append({"campo": c, **v,
-                          "exacta": round(v["ok"] / total, 3),
-                          "laxa": round((v["ok"] + v["contiene"]) / total, 3)})
-    resumen = pd.DataFrame(filas_res)
-
-    return {"resumen": resumen,
+    pares_emparejados, sin_emparejar_pipeline, sin_emparejar_truth = \
+        _emparejar_items(doc_pipeline["items"], doc_truth["items"])
+    conteo_por_campo, errores = _contar_aciertos_por_campo(pares_emparejados,
+                                                           campos)
+    return {"resumen": _resumir_aciertos_por_campo(conteo_por_campo),
             "errores": pd.DataFrame(errores),
             "items_pipeline": len(doc_pipeline["items"]),
             "items_truth": len(doc_truth["items"]),
-            "emparejados": len(pares),
-            "sin_emparejar_pipeline": max(0, len(resto_p) - len(resto_t)),
-            "sin_emparejar_truth": max(0, len(resto_t) - len(resto_p))}
+            "emparejados": len(pares_emparejados),
+            "sin_emparejar_pipeline": len(sin_emparejar_pipeline),
+            "sin_emparejar_truth": len(sin_emparejar_truth)}
+
+
+def _emparejar_items(items_pipeline: list[dict], items_truth: list[dict]
+                     ) -> tuple[list[tuple[dict, dict]], list[dict], list[dict]]:
+    """Por código primero; los que quedan, por orden.
+
+    Devuelve los pares y los items de cada lado que se quedaron sin pareja.
+    """
+    pares_emparejados, resto_pipeline, resto_truth = \
+        _emparejar_por_codigo(items_pipeline, items_truth)
+    cantidad_por_orden = min(len(resto_pipeline), len(resto_truth))
+    pares_emparejados += zip(resto_pipeline, resto_truth)
+    return (pares_emparejados,
+            resto_pipeline[cantidad_por_orden:],
+            resto_truth[cantidad_por_orden:])
+
+
+def _emparejar_por_codigo(items_pipeline: list[dict], items_truth: list[dict]
+                          ) -> tuple[list[tuple[dict, dict]], list[dict], list[dict]]:
+    """Empareja los items con el mismo código en los dos lados.
+
+    Devuelve los pares y, en su orden original, los items que quedaron sueltos.
+    """
+    indices_truth_por_codigo = _indices_por_codigo(items_truth)
+    indices_truth_usados: set[int] = set()
+    pares_emparejados = []
+    resto_pipeline = []
+    for item_pipeline in items_pipeline:
+        codigo = _comparable("codigo", item_pipeline["codigo"])
+        indices_libres = [indice for indice in indices_truth_por_codigo.get(codigo, [])
+                          if indice not in indices_truth_usados]
+        if codigo and indices_libres:
+            indices_truth_usados.add(indices_libres[0])
+            pares_emparejados.append((item_pipeline, items_truth[indices_libres[0]]))
+        else:
+            resto_pipeline.append(item_pipeline)
+
+    resto_truth = [item_truth for indice, item_truth in enumerate(items_truth)
+                   if indice not in indices_truth_usados]
+    return pares_emparejados, resto_pipeline, resto_truth
+
+
+def _indices_por_codigo(items: list[dict]) -> dict[str, list[int]]:
+    """Código comparable → posiciones de los items que lo tienen, en orden."""
+    indices_por_codigo: dict[str, list[int]] = {}
+    for indice, item in enumerate(items):
+        codigo = _comparable("codigo", item["codigo"])
+        if codigo:
+            indices_por_codigo.setdefault(codigo, []).append(indice)
+    return indices_por_codigo
+
+
+def _contar_aciertos_por_campo(pares_emparejados: list[tuple[dict, dict]],
+                               campos: tuple[str, ...]
+                               ) -> tuple[dict[str, dict[str, int]], list[dict]]:
+    """Cuenta, campo por campo, cuántos pares salieron bien, mal o faltando.
+
+    Devuelve el conteo y la lista de errores ("contiene" y "mal") para mirarlos.
+    """
+    conteo_por_campo = {campo: {"ok": 0, "contiene": 0, "mal": 0, "faltante": 0}
+                        for campo in campos}
+    errores = []
+    for item_pipeline, item_truth in pares_emparejados:
+        for campo in campos:
+            resultado = _clasificar_lectura(
+                leido=_comparable(campo, item_pipeline[campo]),
+                esperado=_comparable(campo, item_truth[campo]))
+            if resultado is None:
+                continue
+            conteo_por_campo[campo][resultado] += 1
+            if resultado in ("contiene", "mal"):
+                errores.append({"campo": campo, "esperado": item_truth[campo],
+                                "leido": item_pipeline[campo],
+                                "codigo": item_truth["codigo"]})
+    return conteo_por_campo, errores
+
+
+def _clasificar_lectura(leido, esperado) -> str | None:
+    """Cómo salió un campo: "ok", "contiene", "mal" o "faltante".
+
+    None si el ground truth no tiene el campo: no hay contra qué medir.
+
+    "contiene": el valor correcto está adentro de lo leído, con algo pegado.
+    Separa perder un dato de arrastrar basura, que son dos problemas distintos
+    con dos soluciones distintas. En factura1 caen acá 11 de 12 descripciones,
+    por dos causas que conviene no confundir: 4 traen el código de PROVEEDOR
+    adelante porque el OCR devuelve las dos cajas tocándose (el dato está, la
+    columna no), y 10 traen una cola que el ground truth no cargó (el código de
+    empaque: '... B12', '... B240'). La primera es un error del pipeline; la
+    segunda, del corpus.
+    """
+    if esperado is None:
+        return None
+    if leido is None:
+        return "faltante"
+    if leido == esperado:
+        return "ok"
+    if isinstance(esperado, str) and isinstance(leido, str) and esperado in leido:
+        return "contiene"
+    return "mal"
+
+
+def _resumir_aciertos_por_campo(conteo_por_campo: dict[str, dict[str, int]]
+                                ) -> pd.DataFrame:
+    """Una fila por campo: el conteo y las tasas de acierto exacta y laxa."""
+    filas = []
+    for campo, conteo in conteo_por_campo.items():
+        total = max(1, sum(conteo.values()))
+        filas.append({"campo": campo, **conteo,
+                      "exacta": round(conteo["ok"] / total, 3),
+                      "laxa": round((conteo["ok"] + conteo["contiene"]) / total, 3)})
+    return pd.DataFrame(filas)

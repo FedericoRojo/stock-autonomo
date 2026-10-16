@@ -30,7 +30,7 @@ from pathlib import Path
 
 from nucleo.esquema import (CAMPOS_ITEM, guardar_doc, items_a_dataframe,
                             documento_vacio)
-from nucleo.evaluacion import validar_aritmetica, validar_totales
+from nucleo.evaluacion import detectar_iva, validar_aritmetica, validar_totales
 from nucleo.fusion import fusionar
 
 from .extraccion import (DIR_CACHE, MODELO_FACTURA, a_documento, cargar_respuesta,
@@ -47,7 +47,7 @@ __all__ = [
     "items_a_dataframe", "imprimir_avisos", "guardar_doc", "documento_vacio",
     "CAMPOS_ITEM",
     # validarlo sin ground truth
-    "validar_aritmetica", "validar_totales",
+    "validar_aritmetica", "validar_totales", "detectar_iva",
     # el prompt, que es lo que se itera
     "PROMPT_FACTURA", "FacturaLLM",
 ]
@@ -96,10 +96,12 @@ def fusionar_sobres(sobres: list[dict], verbose: bool = True) -> tuple[dict, lis
     corre desde el caché): si estuviera escrita en los dos, un arreglo en el
     orden de las hojas tendría que hacerse dos veces.
 
-    Con un solo sobre el resultado es idéntico a `a_documento` — `fusionar` de
-    una hoja devuelve el mismo `doc` y ningún aviso. Esa identidad es lo que
-    permite meter esto en el camino de todas las facturas sin mover a las que
-    tienen una sola hoja.
+    Con un solo sobre el `doc` es idéntico al de `a_documento` — `fusionar` de
+    una hoja lo devuelve tal cual. Esa identidad es lo que permite meter esto en
+    el camino de todas las facturas sin mover a las que tienen una sola hoja.
+    Los avisos sí suman uno siempre, el de `detectar_iva`, que se calcula sobre
+    la factura ya fusionada: con varias hojas, las filas están en unas y el
+    total en otra.
     """
     varias = len(sobres) > 1
     docs, avisos = [], []
@@ -118,7 +120,15 @@ def fusionar_sobres(sobres: list[dict], verbose: bool = True) -> tuple[dict, lis
 
     doc, av_fusion = fusionar(docs)
     avisos.extend(av_fusion)
+    avisos.append(_aviso_iva(doc))
     return doc, avisos
+
+
+def _aviso_iva(doc: dict) -> str:
+    """El resultado de `detectar_iva`, con los dos números que lo explican."""
+    suma = sum(it["importe"] for it in doc["items"] if it["importe"] is not None)
+    return (f"IVA: {detectar_iva(doc)} (suma de filas {suma:.2f}, "
+            f"total {doc['totales']['total']})")
 
 
 def extraer_factura(rutas: str | Path | list, modelo: str = MODELO_FACTURA,

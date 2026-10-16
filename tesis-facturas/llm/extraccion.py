@@ -32,8 +32,9 @@ from nucleo.valores import a_numero, a_texto
 
 from .prompt import PROMPT_FACTURA, FacturaLLM
 
-__all__ = ["MODELO_FACTURA", "DIR_CACHE", "pedir_factura", "cargar_respuesta",
-           "a_documento", "hoja_declarada", "sobre_de", "extraer"]
+__all__ = ["MODELO_FACTURA", "DIR_CACHE", "RespuestaVacia", "pedir_factura",
+           "cargar_respuesta", "a_documento", "hoja_declarada", "sobre_de",
+           "extraer"]
 
 MODELO_FACTURA = os.environ.get(
     "MODELO_FACTURA", "moonshotai/kimi-k3")
@@ -41,6 +42,10 @@ MODELO_FACTURA = os.environ.get(
 # Adentro del repo pero ignorada por git (`data/*` en .gitignore): son datos de
 # facturas reales, igual que el ground truth.
 DIR_CACHE = Path(os.environ.get("DIR_CACHE_LLM", "data/llm"))
+
+
+class RespuestaVacia(Exception):
+    """El modelo contestó sin texto. No se cachea: reintentar puede andar."""
 
 
 def _slug(modelo: str) -> str:
@@ -82,17 +87,30 @@ def pedir_factura(ruta: str | Path, modelo: str = MODELO_FACTURA,
         max_tokens=4096,
         temperature=0.0,
     )
+    eleccion = rta.choices[0]
     sobre = {
         "factura": ruta.stem,
         "modelo": modelo,
         "prompt": PROMPT_FACTURA,
         "fecha": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "respuesta": rta.choices[0].message.content,
+        "respuesta": eleccion.message.content,
+        "fin": eleccion.finish_reason,
     }
     uso = getattr(rta, "usage", None)
     if uso is not None:
         sobre["tokens"] = {"entrada": uso.prompt_tokens,
                            "salida": uso.completion_tokens}
+
+    # Una respuesta vacía no es "una factura sin items": es que la llamada no
+    # sirvió. Ya pasó con kimi-k3 —`content` en None con 32 tokens de salida,
+    # sobre una foto que el mismo modelo leía bien— y guardarla envenenaba el
+    # caché: cada lectura posterior de esa imagen reusaba el vacío.
+    if not sobre["respuesta"]:
+        salida = sobre.get("tokens", {}).get("salida")
+        raise RespuestaVacia(
+            f"el modelo {modelo} devolvió una respuesta vacía para {ruta.name} "
+            f"(finish_reason={sobre['fin']}, {salida} tokens de salida). "
+            f"Suele ser algo pasajero del proveedor: probá de nuevo.")
 
     if guardar:
         destino = ruta_cache(ruta.stem, modelo)
