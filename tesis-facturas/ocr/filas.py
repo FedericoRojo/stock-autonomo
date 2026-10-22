@@ -38,17 +38,17 @@ def _cajas(res) -> list[dict]:
 def _agrupar(cajas: list[dict], tol: float) -> list[list[dict]]:
     """Encadena por `yp` con tolerancia `tol`. `cajas` ya viene ordenada."""
     filas: list[list[dict]] = []
-    actual: list[dict] = [cajas[0]]
-    for c in cajas[1:]:
+    cajas_fila: list[dict] = [cajas[0]]
+    for caja in cajas[1:]:
         # comparo contra el promedio de la fila en curso, no contra el primer
         # elemento: evita que una fila se corte por una caja apenas desplazada
-        y_fila = sum(d["yp"] for d in actual) / len(actual)
-        if abs(c["yp"] - y_fila) <= tol:
-            actual.append(c)
+        y_fila = sum(caja_fila["yp"] for caja_fila in cajas_fila) / len(cajas_fila)
+        if abs(caja["yp"] - y_fila) <= tol:
+            cajas_fila.append(caja)
         else:
-            filas.append(sorted(actual, key=lambda d: d["x"]))
-            actual = [c]
-    filas.append(sorted(actual, key=lambda d: d["x"]))
+            filas.append(sorted(cajas_fila, key=lambda caja_fila: caja_fila["x"]))
+            cajas_fila = [caja]
+    filas.append(sorted(cajas_fila, key=lambda caja_fila: caja_fila["x"]))
     return filas
 
 
@@ -69,23 +69,25 @@ def inclinacion_de_cajas(cajas: list[dict], tol: float,
     ys = np.array([c["y"] for c in cajas], dtype=float)
     xs = xs - xs.mean()
 
-    mejor, mejor_k = 0.0, None
+    mejor_inclinacion, menor_dispersion = 0.0, None
     for b in np.arange(-b_max, b_max + paso / 2, paso):
         yp = ys - b * xs
-        orden = np.argsort(yp)
+        indices_por_altura = np.argsort(yp)
         # costo = dispersión interna total; mínimo cuando las filas son planas
-        k, actual = 0.0, [yp[orden[0]]]
-        for i in orden[1:]:
-            v = yp[i]
-            if abs(v - sum(actual) / len(actual)) <= tol:
-                actual.append(v)
+        dispersion_total = 0.0
+        yp_fila = [yp[indices_por_altura[0]]]
+        for indice_caja in indices_por_altura[1:]:
+            yp_caja = yp[indice_caja]
+            yp_media_fila = sum(yp_fila) / len(yp_fila)
+            if abs(yp_caja - yp_media_fila) <= tol:
+                yp_fila.append(yp_caja)
             else:
-                k += max(actual) - min(actual)
-                actual = [v]
-        k += max(actual) - min(actual)
-        if mejor_k is None or k < mejor_k:
-            mejor, mejor_k = float(b), k
-    return mejor
+                dispersion_total += max(yp_fila) - min(yp_fila)
+                yp_fila = [yp_caja]
+        dispersion_total += max(yp_fila) - min(yp_fila)
+        if menor_dispersion is None or dispersion_total < menor_dispersion:
+            mejor_inclinacion, menor_dispersion = float(b), dispersion_total
+    return mejor_inclinacion
 
 
 def paso_filas(cajas: list[dict], lag_min: int = 8,

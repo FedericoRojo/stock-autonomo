@@ -72,6 +72,69 @@ def _campos_con_valor(doc: dict) -> list[str]:
     return [c for c in CAMPOS_RECUADRO if doc["totales"].get(c) is not None]
 
 
+def _hojas_con_mismos_items(docs: list[dict]) -> list[str]:
+    """Un aviso por cada par de hojas que trae exactamente los mismos items.
+
+    Casi siempre es la misma foto subida dos veces. Se avisa y no se deduplica:
+    cuáles items sobran lo decide quien mira, no esta función.
+    """
+    avisos: list[str] = []
+    for primera, hoja in enumerate(docs):
+        for segunda, otra in enumerate(docs[primera + 1:], start=primera + 1):
+            if hoja["items"] and hoja["items"] == otra["items"]:
+                avisos.append(
+                    f"las hojas {primera + 1} y {segunda + 1} traen exactamente "
+                    f"los mismos {len(hoja['items'])} items "
+                    f"(¿la misma foto dos veces?)")
+    return avisos
+
+
+def _recuadro_totales(docs: list[dict]) -> tuple[dict, list[str]]:
+    """El recuadro de totales: bloque entero de la última hoja que traiga alguno.
+
+    Devuelve los `CAMPOS_RECUADRO` de la hoja ganadora (vacío si ninguna trajo
+    recuadro) y un aviso por cada hoja cuyos totales se descartaron.
+    """
+    con_recuadro = [posicion for posicion, hoja in enumerate(docs)
+                    if _campos_con_valor(hoja)]
+    if not con_recuadro:
+        return {}, ["ninguna hoja trajo el recuadro de totales: sin él "
+                    "`validar_totales` no puede cerrar la factura"]
+
+    ganadora = con_recuadro[-1]
+    recuadro = {campo: docs[ganadora]["totales"].get(campo)
+                for campo in CAMPOS_RECUADRO}
+    avisos: list[str] = []
+    for descartada in con_recuadro[:-1]:
+        campos = ", ".join(_campos_con_valor(docs[descartada]))
+        avisos.append(
+            f"la hoja {descartada + 1} traía totales que se descartaron ({campos}); "
+            f"gana el recuadro de la hoja {ganadora + 1}. En una hoja que no "
+            f"es la última eso suele ser el TRANSPORTE leído como total")
+    return recuadro, avisos
+
+
+def _iva_incluido_de_todas_las_hojas(docs: list[dict]) -> tuple[bool | None, list[str]]:
+    """`iva_incluido`: la excepción. Mira todas las hojas, no sólo la ganadora.
+
+    Devuelve el valor de la última hoja que lo declaró (`None` si ninguna) y un
+    aviso si las hojas se contradicen.
+    """
+    declarado = [(posicion, hoja["totales"]["iva_incluido"])
+                 for posicion, hoja in enumerate(docs)
+                 if hoja["totales"].get("iva_incluido") is not None]
+    if not declarado:
+        return None, []
+
+    avisos: list[str] = []
+    if len({valor for _, valor in declarado}) > 1:
+        detalle = ", ".join(f"hoja {posicion + 1}: {valor}"
+                            for posicion, valor in declarado)
+        avisos.append(f"las hojas no coinciden en `iva_incluido` ({detalle}); "
+                      f"queda el de la última que lo declaró")
+    return declarado[-1][1], avisos
+
+
 def fusionar(docs: list[dict]) -> tuple[dict, list[str]]:
     """Las hojas de una factura, en orden → un `doc` canónico + avisos.
 
@@ -94,40 +157,14 @@ def fusionar(docs: list[dict]) -> tuple[dict, list[str]]:
     for hoja in docs:
         doc["items"].extend(copy.deepcopy(hoja["items"]))
 
-    # Dos hojas con exactamente los mismos items son casi siempre la misma foto
-    # subida dos veces. Se avisa y no se deduplica: cuáles items sobran lo decide
-    # quien mira, no esta función.
-    for i, uno in enumerate(docs):
-        for j, otro in enumerate(docs[i + 1:], start=i + 1):
-            if uno["items"] and uno["items"] == otro["items"]:
-                avisos.append(
-                    f"las hojas {i + 1} y {j + 1} traen exactamente los mismos "
-                    f"{len(uno['items'])} items (¿la misma foto dos veces?)")
+    avisos.extend(_hojas_con_mismos_items(docs))
 
-    # El recuadro de totales: bloque entero de la última hoja que traiga alguno.
-    con_recuadro = [i for i, hoja in enumerate(docs) if _campos_con_valor(hoja)]
-    if not con_recuadro:
-        avisos.append("ninguna hoja trajo el recuadro de totales: sin él "
-                      "`validar_totales` no puede cerrar la factura")
-    else:
-        ganadora = con_recuadro[-1]
-        for campo in CAMPOS_RECUADRO:
-            doc["totales"][campo] = docs[ganadora]["totales"].get(campo)
-        for i in con_recuadro[:-1]:
-            campos = ", ".join(_campos_con_valor(docs[i]))
-            avisos.append(
-                f"la hoja {i + 1} traía totales que se descartaron ({campos}); "
-                f"gana el recuadro de la hoja {ganadora + 1}. En una hoja que no "
-                f"es la última eso suele ser el TRANSPORTE leído como total")
+    recuadro, avisos_recuadro = _recuadro_totales(docs)
+    doc["totales"].update(recuadro)
+    avisos.extend(avisos_recuadro)
 
-    # `iva_incluido`: la excepción. Mira todas las hojas, no sólo la ganadora.
-    declarado = [(i, hoja["totales"].get("iva_incluido")) for i, hoja in enumerate(docs)
-                 if hoja["totales"].get("iva_incluido") is not None]
-    if len({valor for _, valor in declarado}) > 1:
-        detalle = ", ".join(f"hoja {i + 1}: {valor}" for i, valor in declarado)
-        avisos.append(f"las hojas no coinciden en `iva_incluido` ({detalle}); "
-                      f"queda el de la última que lo declaró")
-    if declarado:
-        doc["totales"]["iva_incluido"] = declarado[-1][1]
+    iva_incluido, avisos_iva = _iva_incluido_de_todas_las_hojas(docs)
+    doc["totales"]["iva_incluido"] = iva_incluido
+    avisos.extend(avisos_iva)
 
     return doc, avisos

@@ -15,11 +15,12 @@ El OCR es determinista para una imagen dada, así que replayear su salida
 guardada equivale a correrlo, y cuesta cero llamadas y cero GPU.
 
 CUIDADO con qué corrida se mide: `data/ocr/` (dentro del repo, pero ignorada por
-git) es la corrida VIEJA, de antes del enderezado. Lee mejor a nivel carácter
+git) es la corrida VIEJA, de antes del enderezado, la misma que hay afuera en
+`respuestaGeneradaOCRSinEnderezar`. Lee mejor a nivel carácter
 —importe de factura2 0.523 contra 0.432, cantidad de factura6 1.0 contra 0.333—
 pero no es lo que produce el pipeline de hoy, que endereza por default. La
-corrida que sí corresponde es `respuestaGenerada1`, y por eso es el default de
-`DIR_OCR` aunque viva afuera del repo. Cambiar ese default por la carpeta de
+corrida que sí corresponde es `respuestaGeneradaOCREnderezado`, y por eso es el
+default de `DIR_OCR` aunque viva afuera del repo. Cambiar ese default por la carpeta de
 adentro haría que el banco midiera en silencio un pipeline que ya no existe.
 """
 
@@ -61,18 +62,18 @@ __all__ = [
 ]
 
 # Las salidas de OCR viven afuera del repo, una carpeta por corrida
-# (`respuestaGenerada1`, y las que vengan). Las variables de entorno permiten
-# medir una corrida vieja contra el mismo ground truth sin tocar el código:
+# (`respuestaGeneradaOCREnderezado`, y las que vengan). Las variables de entorno
+# permiten medir una corrida vieja contra el mismo ground truth sin tocar el código:
 #
-#     DIR_OCR=../imagenes/respuetaGenerada python3 banco.py
-DIR_OCR = Path(os.environ.get("DIR_OCR", "../imagenes/respuestaGenerada1"))
+#     DIR_OCR=../imagenes/respuestaGeneradaOCRSinEnderezar python3 banco.py
+DIR_OCR = Path(os.environ.get("DIR_OCR", "../imagenes/respuestaGeneradaOCREnderezado"))
 DIR_GT = Path(os.environ.get("DIR_GT", "../imagenes/respuestaEsperada"))
 
 # Dónde queda la salida del paso 5. Va al lado de las otras dos y no adentro
 # del repo: son los mismos datos de facturas reales que ya viven afuera, y
 # tenerlos en dos lugares distintos es la forma segura de que uno se versione
 # por accidente.
-DIR_SALIDA = Path(os.environ.get("DIR_SALIDA", "../imagenes/respuestaPipeline"))
+DIR_SALIDA = Path(os.environ.get("DIR_SALIDA", "../imagenes/respuestaPipelineOCR"))
 
 
 def facturas() -> list[str]:

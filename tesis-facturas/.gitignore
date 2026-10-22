@@ -7,12 +7,14 @@ output/
 output_table/
 recortes/
 recortes.zip
-
+tesis_facturas_egg-info/
 # salida del paso 5 (docs canónicos): datos de facturas reales, igual que el
 # ground truth, que vive afuera del repo a propósito
-respuestaGenera/
-respuestaGenera.zip
-respuestaLLM/
+respuestaGeneradaOCRSinEnderezar/
+respuestaGeneradaOCREnderezado/
+respuestaGeneradaOCRAnterior/
+respuestaPipelineOCR/
+respuestaPipelineLLMKimi/
 *_tabla.jpeg
 *_tabla.jpg
 *_tabla.png
