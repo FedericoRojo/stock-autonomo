@@ -61,6 +61,7 @@ DIR_CRUDO = DIR_DATOS / "alfa2" / "crudo"
 ACCIONES_QUE_CIERRAN = ("responder", "no_tenemos")
 ENVIADO = '{"enviado": true}'
 TURNO_TERMINADO = {"error": "el turno ya terminó"}
+SIN_BUSQUEDAS = {"error": "no quedan búsquedas en este turno: contestá"}
 
 # (lo de α, lo de α2): cada cambio con el paso del plan que lo exige.
 CAMBIOS_SISTEMA = [
@@ -116,6 +117,50 @@ def lineas(filas: list[dict]) -> str:
                      for f in filas)
 
 
+class _AnotacionesDelTurno:
+    """Lo que se mide en un turno: llamadas, latencia, tokens, búsquedas, avisos y
+    fallas. Arma lo que devuelve `Alfa2.__call__`."""
+
+    def __init__(self):
+        self.llamadas_llm = 0
+        self.latencia_s = 0.0
+        self.uso = {"entrada": 0, "salida": 0}
+        self.busquedas: list[dict] = []
+        self.avisos: list[str] = []
+        self.fallas = 0
+
+    def anotar_llamada(self, sobre: dict) -> None:
+        self.llamadas_llm += 1
+        self.latencia_s += sobre.get("latencia_s") or 0
+        for clase_de_tokens in self.uso:
+            self.uso[clase_de_tokens] += (sobre.get("uso") or {}).get(clase_de_tokens) or 0
+
+    def avisar(self, aviso: str) -> None:
+        self.avisos.append(aviso)
+
+    def anotar_falla(self, motivo: str) -> None:
+        self.avisar(motivo)
+        self.fallas += 1
+
+    def sin_reintentos(self) -> bool:
+        """Después de una falla se reintenta una sola vez, con `contestar` forzado."""
+        return self.fallas > 1
+
+    def sin_busquedas_disponibles(self) -> bool:
+        return len(self.busquedas) >= MAX_BUSQUEDAS
+
+    def respuesta(self, texto: str, acciones: list[dict], compactados=()) -> dict:
+        respuesta = {"texto": texto, "acciones": acciones, "llamadas_llm": self.llamadas_llm,
+                     "latencia_s": round(self.latencia_s, 2), "termina": False,
+                     "busquedas": self.busquedas, "uso": self.uso, "avisos": self.avisos}
+        if compactados:
+            respuesta["estado"] = {"compactados": list(compactados)}
+        return respuesta
+
+    def respuesta_vacia(self) -> dict:
+        return self.respuesta("", [])
+
+
 class Alfa2(Alfa):
     """α con historial A2, compactación, `required` y `buscar` en líneas. Una
     instancia por conversación: la transcripción vive en `self.mensajes`."""
@@ -130,95 +175,122 @@ class Alfa2(Alfa):
         return [SISTEMA_ALFA2, HERRAMIENTAS_ALFA2, mensajes, tool_choice, self.max_tokens]
 
     def __call__(self, historial: list[dict]) -> dict:
-        mensajes = self.mensajes
-        for t in historial[self.n_historial:]:
-            if t["rol"] == "cliente":
-                mensajes.append({"role": "user", "content": t["texto"]})
+        self._sumar_mensajes_nuevos_del_cliente(historial)
+        anotaciones = _AnotacionesDelTurno()
+        forzar_contestar = False
+        while True:
+            contestar_forzado = forzar_contestar or anotaciones.sin_busquedas_disponibles()
+            sobre = self._pedir_al_modelo(contestar_forzado, anotaciones)
+            if sobre.get("mensaje") is not None:
+                contestado, fallo = self._atender_mensaje(sobre["mensaje"], contestar_forzado,
+                                                          anotaciones)
+            elif sobre.get("falla_modelo"):
+                contestado, fallo = None, f"{sobre['falla_modelo']}: {sobre.get('texto_fallido')}"
+            else:
+                anotaciones.avisar(f"{AVISO_SIN_RESPUESTA}: {sobre.get('error')}")
+                return anotaciones.respuesta_vacia()
+            if contestado:
+                return self._cerrar_turno(contestado, anotaciones)
+            if fallo:
+                anotaciones.anotar_falla(fallo)
+                if anotaciones.sin_reintentos():
+                    return anotaciones.respuesta_vacia()
+                forzar_contestar = True
+
+    def _sumar_mensajes_nuevos_del_cliente(self, historial: list[dict]) -> None:
+        for entrada in historial[self.n_historial:]:
+            if entrada["rol"] == "cliente":
+                self.mensajes.append({"role": "user", "content": entrada["texto"]})
         self.n_historial = len(historial)
 
-        llamadas, latencia, fallas = 0, 0.0, 0
-        uso = {"entrada": 0, "salida": 0}
-        busquedas: list[dict] = []
-        avisos: list[str] = []
+    def _pedir_al_modelo(self, contestar_forzado: bool,
+                         anotaciones: _AnotacionesDelTurno) -> dict:
+        tool_choice = FORZAR_CONTESTAR if contestar_forzado else "required"
+        sobre = self.llamar_(self.mensajes, HERRAMIENTAS_ALFA2, tool_choice, self.modelo,
+                             self.dir_crudo, self.firma(self.mensajes, tool_choice),
+                             max_tokens=self.max_tokens)
+        anotaciones.anotar_llamada(sobre)
+        return sobre
 
-        def salida(texto: str, acciones: list[dict], compactados=()) -> dict:
-            r = {"texto": texto, "acciones": acciones, "llamadas_llm": llamadas,
-                 "latencia_s": round(latencia, 2), "termina": False,
-                 "busquedas": busquedas, "uso": uso, "avisos": avisos}
-            return r | {"estado": {"compactados": list(compactados)}} if compactados else r
+    def _atender_mensaje(self, mensaje: dict, contestar_forzado: bool,
+                         anotaciones: _AnotacionesDelTurno) -> tuple[dict | None, str | None]:
+        """Un mensaje del modelo → `(contestado, fallo)`: los argumentos del
+        `contestar` válido, o el motivo de la última falla."""
+        llamadas = mensaje.get("tool_calls") or []
+        self._agregar_a_la_transcripcion(mensaje.get("content"), llamadas)
+        if not llamadas:
+            return None, "texto sin llamar a una herramienta"
+        return self._atender_llamadas(llamadas, contestar_forzado, anotaciones)
 
-        forzar = False
-        while True:
-            tool_choice = (FORZAR_CONTESTAR if forzar or len(busquedas) >= MAX_BUSQUEDAS
-                           else "required")
-            sobre = self.llamar_(mensajes, HERRAMIENTAS_ALFA2, tool_choice, self.modelo,
-                                 self.dir_crudo, self.firma(mensajes, tool_choice),
-                                 max_tokens=self.max_tokens)
-            llamadas += 1
-            latencia += sobre.get("latencia_s") or 0
-            for k in uso:
-                uso[k] += (sobre.get("uso") or {}).get(k) or 0
-            m = sobre.get("mensaje")
-            if m is None and sobre.get("falla_modelo"):
-                avisos.append(f"{sobre['falla_modelo']}: {sobre.get('texto_fallido')}")
-                fallas += 1
-                if fallas > 1:
-                    return salida("", [])
-                forzar = True
-                continue
-            if m is None:
-                avisos.append(f"{AVISO_SIN_RESPUESTA}: {sobre.get('error')}")
-                return salida("", [])
+    def _agregar_a_la_transcripcion(self, contenido: str | None, llamadas: list[dict]) -> None:
+        if not contenido and not llamadas:
+            return
+        mensaje = {"role": "assistant", "content": contenido}
+        if llamadas:
+            mensaje["tool_calls"] = [{"id": llamada["id"], "type": "function",
+                                      "function": {"name": llamada["nombre"],
+                                                   "arguments": llamada["argumentos"]}}
+                                     for llamada in llamadas]
+        self.mensajes.append(mensaje)
 
-            pedidas = m.get("tool_calls") or []
-            if m.get("content") or pedidas:
-                mensajes.append({"role": "assistant", "content": m.get("content"), **(
-                    {"tool_calls": [{"id": c["id"], "type": "function",
-                                     "function": {"name": c["nombre"],
-                                                  "arguments": c["argumentos"]}}
-                                    for c in pedidas]} if pedidas else {})})
-            forzada = tool_choice != "required"
-            fallo = None if pedidas else "texto sin llamar a una herramienta"
-            for i, c in enumerate(pedidas):
-                if c["nombre"] == "contestar":
-                    args, errores = validar_contestar(c["argumentos"])
-                    if not errores:
-                        mensajes.append({"role": "tool", "tool_call_id": c["id"],
-                                         "content": ENVIADO})
-                        for resto in pedidas[i + 1:]:
-                            self._devolver(mensajes, resto, TURNO_TERMINADO)
-                            if resto["nombre"] == "buscar":
-                                avisos.append("buscar después de contestar: no se ejecutó")
-                        acciones = self._completar(args["acciones"])
-                        return salida(args["texto"], acciones, self._compactar(args["acciones"]))
-                    fallo = f"contestar inválido: {'; '.join(errores)}"
-                    self._devolver(mensajes, c, {"error": errores})
-                elif c["nombre"] == "buscar" and not forzada and len(busquedas) < MAX_BUSQUEDAS:
-                    args, errores = validar_buscar(c["argumentos"])
-                    if errores:
-                        fallo = f"buscar inválido: {'; '.join(errores)}"
-                        self._devolver(mensajes, c, {"error": errores})
-                    else:
-                        filas = self._buscar(args, busquedas)
-                        self.pedido_de[c["id"]] = args["pedido"]
-                        mensajes.append({"role": "tool", "tool_call_id": c["id"],
-                                         "content": lineas(filas)})
-                elif c["nombre"] == "buscar":
-                    # Igual que en α: pasarse del tope en un mismo mensaje no es
-                    # falla; buscar con `contestar` forzado, sí.
-                    if forzada:
-                        fallo = "buscar con contestar forzado"
-                    self._devolver(mensajes, c, {"error": "no quedan búsquedas en este "
-                                                          "turno: contestá"})
-                else:
-                    fallo = f"herramienta desconocida: {c['nombre']}"
-                    self._devolver(mensajes, c, {"error": fallo})
-            if fallo:
-                avisos.append(fallo)
-                fallas += 1
-                if fallas > 1:
-                    return salida("", [])
-                forzar = True
+    def _atender_llamadas(self, llamadas: list[dict], contestar_forzado: bool,
+                          anotaciones: _AnotacionesDelTurno) -> tuple[dict | None, str | None]:
+        fallo = None
+        for posicion, llamada in enumerate(llamadas):
+            if llamada["nombre"] == "contestar":
+                contestado, fallo_de_la_llamada = self._atender_contestar(llamada)
+                if contestado:
+                    self._descartar_llamadas_tras_contestar(llamadas[posicion + 1:], anotaciones)
+                    return contestado, None
+            elif llamada["nombre"] == "buscar":
+                fallo_de_la_llamada = self._atender_buscar(llamada, contestar_forzado,
+                                                           anotaciones)
+            else:
+                fallo_de_la_llamada = f"herramienta desconocida: {llamada['nombre']}"
+                self._devolver(self.mensajes, llamada, {"error": fallo_de_la_llamada})
+            fallo = fallo_de_la_llamada or fallo
+        return None, fallo
+
+    def _atender_contestar(self, llamada: dict) -> tuple[dict | None, str | None]:
+        args, errores = validar_contestar(llamada["argumentos"])
+        if errores:
+            self._devolver(self.mensajes, llamada, {"error": errores})
+            return None, f"contestar inválido: {'; '.join(errores)}"
+        self._agregar_resultado(llamada, ENVIADO)
+        return args, None
+
+    def _descartar_llamadas_tras_contestar(self, resto: list[dict],
+                                           anotaciones: _AnotacionesDelTurno) -> None:
+        for llamada in resto:
+            self._devolver(self.mensajes, llamada, TURNO_TERMINADO)
+            if llamada["nombre"] == "buscar":
+                anotaciones.avisar("buscar después de contestar: no se ejecutó")
+
+    def _atender_buscar(self, llamada: dict, contestar_forzado: bool,
+                        anotaciones: _AnotacionesDelTurno) -> str | None:
+        if contestar_forzado or anotaciones.sin_busquedas_disponibles():
+            # Igual que en α: pasarse del tope en un mismo mensaje no es
+            # falla; buscar con `contestar` forzado, sí.
+            self._devolver(self.mensajes, llamada, SIN_BUSQUEDAS)
+            return "buscar con contestar forzado" if contestar_forzado else None
+        args, errores = validar_buscar(llamada["argumentos"])
+        if errores:
+            self._devolver(self.mensajes, llamada, {"error": errores})
+            return f"buscar inválido: {'; '.join(errores)}"
+        filas = self._buscar(args, anotaciones.busquedas)
+        self.pedido_de[llamada["id"]] = args["pedido"]
+        self._agregar_resultado(llamada, lineas(filas))
+        return None
+
+    def _agregar_resultado(self, llamada: dict, contenido: str) -> None:
+        """Como `_devolver`, pero con el texto tal cual, sin pasarlo a JSON."""
+        self.mensajes.append({"role": "tool", "tool_call_id": llamada["id"],
+                              "content": contenido})
+
+    def _cerrar_turno(self, contestado: dict, anotaciones: _AnotacionesDelTurno) -> dict:
+        acciones = self._completar(contestado["acciones"])
+        return anotaciones.respuesta(contestado["texto"], acciones,
+                                     self._compactar(contestado["acciones"]))
 
     def _compactar(self, acciones: list[dict]) -> list[dict]:
         """Borra de la transcripción las búsquedas de los pedidos que este

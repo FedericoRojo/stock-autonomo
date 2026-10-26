@@ -68,25 +68,26 @@ def facetas(productos, **kw):
 
 
 class Interpretar:
-    """Responde según el mensaje, de un guion; anota con qué abiertos lo llamaron."""
+    """Responde según el mensaje, de un guion; anota con qué abiertos lo llamaron.
+    `tipos` da el tipo de cada parte por su texto (sin tipos, todas en None)."""
 
-    def __init__(self, guion: dict):
-        self.guion, self.llamadas = guion, []
+    def __init__(self, guion: dict, tipos: dict | None = None):
+        self.guion, self.tipos, self.llamadas = guion, tipos or {}, []
 
     def __call__(self, mensaje, abiertos=None, **kw):
         self.llamadas.append({"mensaje": mensaje, "abiertos": abiertos})
         r = self.guion[mensaje]
         if abiertos:
             return _llamada(partes=None if r is None else [
-                {"pedido": i, "texto": t, "tipo": None, "marca": None, "color": None}
+                {"pedido": i, "texto": t, "tipo": self.tipos.get(t), "marca": None, "color": None}
                 for i, t in r])
         return _llamada(pedidos=None if r is None else [
-            {"texto": t, "tipo": None, "marca": None, "color": None} for t in r])
+            {"texto": t, "tipo": self.tipos.get(t), "marca": None, "color": None} for t in r])
 
 
-def _beta(guion, stock=None, **kw):
+def _beta(guion, stock=None, tipos=None, **kw):
     stock = stock if stock is not None else {}
-    deps = {"interpretar_": Interpretar(guion), "buscar_": buscar, "filtrar_": filtrar,
+    deps = {"interpretar_": Interpretar(guion, tipos), "buscar_": buscar, "filtrar_": filtrar,
             "facetas_": facetas,
             "stock_": lambda ids: {i: stock.get(i, 10.0) for i in ids},
             "productos_": lambda ids: {i: {"producto_id": i, "nombre": CATALOGO[i]}
@@ -346,6 +347,34 @@ def test_plantillas():
     assert redactar_no_tenemos("auriculares") == "No tenemos auriculares."
     assert redactar_lista_de_opciones(["A.", "B"]) == "Tengo estas opciones:\n1. A\n2. B\n¿Cuál querés?"
     assert redactar_pregunta_por_faceta("color", ["rojo", "azul"]) == "¿Qué color buscás? Tengo rojo, azul."
+    assert redactar_lista_de_opciones(["A.", "B"], "cartulina") == \
+        "Tengo estas opciones de cartulina:\n1. A\n2. B\n¿Cuál querés?"
+    assert redactar_pregunta_por_faceta("color", ["rojo", "azul"], "cuaderno") == \
+        "¿Qué color de cuaderno buscás? Tengo rojo, azul."
+
+
+# ---------------------------------------------------------------------------
+# la pregunta y la lista nombran el pedido (22/10/2026, después de beta-3)
+# ---------------------------------------------------------------------------
+
+def test_la_pregunta_nombra_el_pedido_despues_de_una_respuesta():
+    b = _beta({"m1": ["goma", "cuaderno"]}, tipos={"goma": "goma", "cuaderno": "cuaderno"})
+    r = _turno(b, "m1")
+    assert _acc(r) == [(0, "responder"), (1, "preguntar")]
+    assert r["texto"] == ("Tengo GOMA DE BORRAR, disponible.\n"
+                          "¿Qué color de cuaderno buscás? Tengo rojo, azul, verde.")
+
+
+def test_el_que_esperaba_recibe_su_pregunta_con_el_tipo():
+    b = _beta({"m1": ["cartulina verde", "cuaderno"], "la pastel": [(0, "la pastel")]},
+              tipos={"cartulina verde": "cartulina", "cuaderno": "cuaderno"})
+    r1 = _turno(b, "m1")
+    assert _acc(r1) == [(0, "listar")]
+    assert r1["texto"].startswith("Tengo estas opciones de cartulina:\n")
+    r2 = _turno(b, "la pastel")
+    assert _acc(r2) == [(0, "responder"), (1, "preguntar")]
+    assert r2["texto"] == ("Tengo CARTULINA VERDE PASTEL, disponible.\n"
+                           "¿Qué color de cuaderno buscás? Tengo rojo, azul, verde.")
 
 
 # ---------------------------------------------------------------------------

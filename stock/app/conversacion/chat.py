@@ -31,8 +31,9 @@ que llega mientras otro está en curso no espera: `Ocupado`. Dos mensajes a la
 vez tocarían el mismo estado de β, y ni siquiera llegan en orden seguro. La
 app no deja mandar otro hasta tener la respuesta; esto es la red de seguridad.
 
-β es la misma que midió `beta-3`, con `completar_uso=False`: el chat no
-repite llamadas del caché sólo para medir tokens.
+β es la que midió `beta-3`, salvo la redacción de preguntas y listas, que
+desde el 22/10/2026 nombran el tipo del pedido; con `completar_uso=False`: el
+chat no repite llamadas del caché sólo para medir tokens.
 
 `reset()` cierra la conversación en el registro y descarta la `Beta`; no borra
 nada de la base, que queda para medir (`simular.py --ver --origen chat`).

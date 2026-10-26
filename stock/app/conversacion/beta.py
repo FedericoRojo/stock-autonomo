@@ -45,7 +45,10 @@ Un turno
    se listan los 4 primeros.
 6. `_repetir_lo_pendiente_del_primer_abierto`, si no salió nada.
 7. `_armar_respuesta_del_turno`.
-El texto, por plantilla (`redactar_*`), sin LLM. Las acciones se arman en
+El texto, por plantilla (`redactar_*`), sin LLM. Desde el 22/10/2026, después
+de `beta-3`, la pregunta y la lista nombran el `tipo` del pedido si lo tiene
+("¿Qué color de cartulina buscás?"), para que no se confunda con la respuesta
+a otro pedido del mismo mensaje. Las acciones se arman en
 `_armar_accion_*`, que no cambian el estado: lo cambian las etapas.
 `termina` cuando todos los pedidos están cerrados.
 
@@ -123,14 +126,16 @@ def redactar_no_tenemos(texto: str) -> str:
     return f"No tenemos {texto}."
 
 
-def redactar_lista_de_opciones(nombres: list[str]) -> str:
+def redactar_lista_de_opciones(nombres: list[str], tipo: str | None = None) -> str:
     filas = "\n".join(f"{numero}. {nombre_visible(nombre)}"
                       for numero, nombre in enumerate(nombres, 1))
-    return f"Tengo estas opciones:\n{filas}\n¿Cuál querés?"
+    de_que = f" de {tipo}" if tipo else ""
+    return f"Tengo estas opciones{de_que}:\n{filas}\n¿Cuál querés?"
 
 
-def redactar_pregunta_por_faceta(faceta: str, valores: list[str]) -> str:
-    return f"¿Qué {faceta} buscás? Tengo {', '.join(valores)}."
+def redactar_pregunta_por_faceta(faceta: str, valores: list[str], tipo: str | None = None) -> str:
+    de_que = f" de {tipo}" if tipo else ""
+    return f"¿Qué {faceta}{de_que} buscás? Tengo {', '.join(valores)}."
 
 
 # ---------------------------------------------------------------------------
@@ -525,7 +530,8 @@ class Beta:
                   "ids_inventados": [producto_id for producto_id in opciones
                                      if producto_id not in self.ids_devueltos_por_busquedas]}
         texto = redactar_lista_de_opciones([candidato["nombre"]
-                                            for candidato in candidatos_a_mostrar])
+                                            for candidato in candidatos_a_mostrar],
+                                           pedido.slots["tipo"])
         return RespuestaAlPedido(pedido, accion, texto)
 
     def _armar_accion_preguntar(self, pedido: Pedido, faceta: dict) -> RespuestaAlPedido:
@@ -537,4 +543,5 @@ class Beta:
                   "faceta": faceta["nombre"], "valores": valores,
                   "separacion": round(separacion(faceta["valores"]), 2)}
         return RespuestaAlPedido(pedido, accion,
-                                 redactar_pregunta_por_faceta(faceta["nombre"], valores))
+                                 redactar_pregunta_por_faceta(faceta["nombre"], valores,
+                                                              pedido.slots["tipo"]))
