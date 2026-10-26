@@ -295,23 +295,28 @@ class Alfa2(Alfa):
     def _compactar(self, acciones: list[dict]) -> list[dict]:
         """Borra de la transcripción las búsquedas de los pedidos que este
         `contestar` cerró → `[{pedido, busquedas}]`, lo borrado por pedido."""
-        cerrados = {a["pedido"] for a in acciones if a["accion"] in ACCIONES_QUE_CIERRAN}
-        borrar = {i for i, p in self.pedido_de.items() if p in cerrados}
+        cerrados = {accion["pedido"] for accion in acciones
+                    if accion["accion"] in ACCIONES_QUE_CIERRAN}
+        borrar = {id_llamada for id_llamada, pedido in self.pedido_de.items()
+                  if pedido in cerrados}
         if not borrar:
             return []
-        cuenta = Counter(self.pedido_de.pop(i) for i in sorted(borrar))
+        cuenta = Counter(self.pedido_de.pop(id_llamada) for id_llamada in sorted(borrar))
         quedan = []
-        for m in self.mensajes:
-            if m["role"] == "tool" and m["tool_call_id"] in borrar:
+        for mensaje in self.mensajes:
+            if mensaje["role"] == "tool" and mensaje["tool_call_id"] in borrar:
                 continue
-            if m.get("tool_calls"):
-                llamadas = [c for c in m["tool_calls"] if c["id"] not in borrar]
-                if not llamadas and not m.get("content"):
+            if mensaje.get("tool_calls"):
+                llamadas = [llamada for llamada in mensaje["tool_calls"]
+                            if llamada["id"] not in borrar]
+                if not llamadas and not mensaje.get("content"):
                     continue
-                if len(llamadas) != len(m["tool_calls"]):
-                    m = {k: v for k, v in m.items() if k != "tool_calls"}
+                if len(llamadas) != len(mensaje["tool_calls"]):
+                    mensaje = {clave: valor for clave, valor in mensaje.items()
+                               if clave != "tool_calls"}
                     if llamadas:
-                        m["tool_calls"] = llamadas
-            quedan.append(m)
+                        mensaje["tool_calls"] = llamadas
+            quedan.append(mensaje)
         self.mensajes[:] = quedan
-        return [{"pedido": p, "busquedas": n} for p, n in sorted(cuenta.items())]
+        return [{"pedido": pedido, "busquedas": busquedas}
+                for pedido, busquedas in sorted(cuenta.items())]
