@@ -332,6 +332,48 @@ def pedir_lote(renglones: list[dict], modelo: str = MODELO_ENRIQUECER,
 # Lo que se usa desde afuera
 # --------------------------------------------------------------------------
 
+def _descripciones_distintas(descripciones: list[str | None]) -> tuple[dict[str, int], dict[int, str]]:
+    """Las descripciones sin repetir → `(id por clave, descripción por id)`.
+
+    Dos descripciones son la misma si comparten `nucleo.texto.clave`, la que
+    usa el resto de stock para decir "el mismo texto"; al modelo va la primera
+    tal cual apareció. Las vacías no reciben id: no hay nada que pedir.
+    """
+    id_por_clave: dict[str, int] = {}
+    descripcion_por_id: dict[int, str] = {}
+    for descripcion in descripciones:
+        if not descripcion or nulo(descripcion):
+            continue
+        clave_descripcion = clave(descripcion)
+        if clave_descripcion not in id_por_clave:
+            id_nuevo = len(id_por_clave)
+            id_por_clave[clave_descripcion] = id_nuevo
+            descripcion_por_id[id_nuevo] = descripcion
+    return id_por_clave, descripcion_por_id
+
+
+def _registrar_llamada(stats: dict, sobre: dict) -> None:
+    """Suma a `stats` lo que costó una llamada: si vino del caché, latencia y tokens."""
+    stats["llamadas"] += 1
+    stats["llamadas_cache"] += sobre.get("cache", False)
+    stats["latencia_s"] += sobre.get("latencia_s", 0.0)
+    if sobre.get("tokens"):
+        stats["tokens_salida"] += sobre["tokens"]["salida"] or 0
+        stats["tokens_entrada"] += sobre["tokens"]["entrada"] or 0
+
+
+def _volver_a_filas_originales(descripciones: list[str | None], id_por_clave: dict[str, int],
+                               resueltos: dict[int, dict]) -> list[dict | None]:
+    """Los atributos por id → uno por descripción recibida, en su orden.
+
+    Las repetidas comparten el resultado de su id. Las vacías y las que no se
+    resolvieron quedan en `None`.
+    """
+    return [resueltos.get(id_por_clave[clave(descripcion)])
+            if descripcion and not nulo(descripcion) else None
+            for descripcion in descripciones]
+
+
 def enriquecer(descripciones: list[str | None], lote: int = LOTE,
                modelo: str = MODELO_ENRIQUECER, refrescar: bool = False) -> dict:
     """Una lista de descripciones → sus atributos, en el mismo orden.
@@ -341,53 +383,46 @@ def enriquecer(descripciones: list[str | None], lote: int = LOTE,
     descripción vacía). `stats` es lo que mide `scripts/atributos.py`:
     llamadas, reintentos individuales, latencia y tokens.
 
-    Las descripciones repetidas se piden una sola vez: la clave es
-    `nucleo.texto.clave`, la misma que usa el resto de stock para decir "el
-    mismo texto".
+    Las descripciones repetidas se piden una sola vez (`_descripciones_distintas`).
     """
-    unicas: dict[str, int] = {}
-    for d in descripciones:
-        if d and not nulo(d):
-            unicas.setdefault(clave(d), len(unicas))
-    textos = {i: next(d for d in descripciones if d and clave(d) == k)
-              for k, i in unicas.items()}
+    id_por_clave, descripcion_por_id = _descripciones_distintas(descripciones)
 
     resueltos: dict[int, dict] = {}
     avisos: list[str] = []
     stats = {"llamadas": 0, "llamadas_cache": 0, "reintentos_individuales": 0,
              "latencia_s": 0.0, "tokens_salida": 0, "tokens_entrada": 0}
 
-    def correr(ids: list[int]) -> list[int]:
-        sobre = pedir_lote([{"id": i, "descripcion": textos[i]} for i in ids],
-                           modelo, refrescar)
-        stats["llamadas"] += 1
-        stats["llamadas_cache"] += sobre.get("cache", False)
-        stats["latencia_s"] += sobre.get("latencia_s", 0.0)
-        if sobre.get("tokens"):
-            stats["tokens_salida"] += sobre["tokens"]["salida"] or 0
-            stats["tokens_entrada"] += sobre["tokens"]["entrada"] or 0
+    def pedir(ids: list[int]) -> list[int]:
+        """Pide un lote, guarda en `resueltos` lo que volvió bien y devuelve
+        los ids que fallaron."""
+        sobre = pedir_lote([{"id": id_descripcion, "descripcion": descripcion_por_id[id_descripcion]}
+                            for id_descripcion in ids], modelo, refrescar)
+        _registrar_llamada(stats, sobre)
         if sobre.get("error"):
             avisos.append(f"lote {ids}: {sobre['error']}")
-        ok, faltan, av = validar_lote(ids, sobre.get("crudo"))
+        ok, fallados, avisos_lote = validar_lote(ids, sobre.get("crudo"))
         resueltos.update(ok)
-        avisos.extend(f"lote {ids}: {a}" for a in av)
-        return faltan
+        avisos.extend(f"lote {ids}: {aviso}" for aviso in avisos_lote)
+        return fallados
 
-    pendientes = []
-    for ids in partir(list(textos), lote):
-        pendientes += correr(ids)
+    fallados_en_lote = []
+    for ids in partir(list(descripcion_por_id), lote):
+        fallados_en_lote += pedir(ids)
+
+    # En un lote el modelo puede desalinear los ids (devolver el 2 donde iba el
+    # 1); en un lote de uno no tiene con qué confundirse. Por eso cada id que
+    # falló en su lote se pide otra vez, solo. Con `lote=1` eso ya pasó.
+    sin_resolver = fallados_en_lote
     if lote > 1:
-        for i in pendientes:
-            stats["reintentos_individuales"] += 1
-            if correr([i]):
-                avisos.append(f"sin resolver: {textos[i]!r}")
-    else:
-        avisos += [f"sin resolver: {textos[i]!r}" for i in pendientes]
+        stats["reintentos_individuales"] = len(fallados_en_lote)
+        sin_resolver = [id_descripcion for id_descripcion in fallados_en_lote
+                        if pedir([id_descripcion])]
+    avisos += [f"sin resolver: {descripcion_por_id[id_descripcion]!r}"
+               for id_descripcion in sin_resolver]
 
     stats["latencia_s"] = round(stats["latencia_s"], 2)
-    renglones = [resueltos.get(unicas[clave(d)]) if d and not nulo(d) else None
-                 for d in descripciones]
-    return {"renglones": renglones, "avisos": avisos, "stats": stats}
+    return {"renglones": _volver_a_filas_originales(descripciones, id_por_clave, resueltos),
+            "avisos": avisos, "stats": stats}
 
 
 def enriquecer_factura(id_subida: str, lote: int = LOTE, modelo: str = MODELO_ENRIQUECER,
