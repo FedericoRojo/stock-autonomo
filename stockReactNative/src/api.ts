@@ -5,8 +5,8 @@
  * teléfono y no en un browser:
  *
  *  - La URL del server no puede ser `localhost`: en el teléfono, `localhost` es
- *    el teléfono. Tiene que ser la IP de la PC en el wifi, y por eso no hay un
- *    valor por defecto (ver `urlServer`).
+ *    el teléfono. Tiene que ser la IP de la PC en el wifi, que se saca de
+ *    dónde vino el bundle (ver `urlServer`).
  *  - Una hoja no es un `File` sino una `uri` a una imagen guardada en el
  *    teléfono (ver `HojaSubida`).
  *
@@ -17,6 +17,9 @@
  * mostrar "error 400" sería perder la única explicación que hay.
  */
 
+import Constants from "expo-constants";
+import { File } from "expo-file-system";
+
 import type {
   Candidato,
   CandidatosFactura,
@@ -26,26 +29,41 @@ import type {
   ResumenConfirmacion,
 } from "./tipos";
 
+/** Donde escucha uvicorn en la PC. */
+const PUERTO_SERVER = 8000;
+
 /**
- * De dónde leer el server: `EXPO_PUBLIC_API_URL`, de `.env.local`.
+ * De dónde leer el server: la misma PC que sirve el bundle, en `PUERTO_SERVER`.
  *
- * Sin default a propósito. El de la web era `http://localhost:8000`, que acá
- * apuntaría al teléfono y fallaría con un "Network request failed" que no dice
- * que el problema es la configuración. Mejor fallar diciéndolo.
+ * El teléfono ya sabe llegar a la PC: es de donde bajó la app. Expo deja esa
+ * dirección en `hostUri` (`"192.168.0.206:8081"`, la del QR), así que alcanza
+ * con cambiarle el puerto, y la IP deja de ser algo que configurar al cambiar
+ * de wifi. Con cable (`npx expo start --localhost` y `adb reverse` de los dos
+ * puertos) `hostUri` es `localhost`, y también sirve: `adb reverse` hace que
+ * el `localhost` del teléfono sea la PC.
  *
- * Expo reemplaza `process.env.EXPO_PUBLIC_...` por su valor al armar el bundle,
- * y sólo reconoce esa forma exacta: ni `process.env["..."]` ni desestructurar.
- * Cambiar el `.env.local` pide un reload completo de la app, no reiniciar Expo.
+ * `EXPO_PUBLIC_API_URL`, de `.env.local`, gana si está: para un server que no
+ * corre en la PC de Expo. Expo reemplaza `process.env.EXPO_PUBLIC_...` por su
+ * valor al armar el bundle, y sólo reconoce esa forma exacta: ni
+ * `process.env["..."]` ni desestructurar. Cambiar el `.env.local` pide un
+ * reload completo de la app, no reiniciar Expo.
+ *
+ * Sin `hostUri` (una build de producción) no hay de dónde sacarla, y es mejor
+ * fallar diciéndolo que con un "Network request failed" que no dice que el
+ * problema es la configuración.
  */
 export function urlServer(): string {
   const url = process.env.EXPO_PUBLIC_API_URL;
-  if (!url) {
+  if (url) return url.replace(/\/+$/, "");
+
+  const host = Constants.expoConfig?.hostUri?.split(":")[0];
+  if (!host) {
     throw new Error(
-      "Falta EXPO_PUBLIC_API_URL. Copiá .env.example como .env.local " +
-        "y poné la IP de la PC en el wifi.",
+      "No sé dónde está el server: la app no vino de Expo. Poné " +
+        "EXPO_PUBLIC_API_URL en .env.local (ver .env.example).",
     );
   }
-  return url.replace(/\/+$/, "");
+  return `http://${host}:${PUERTO_SERVER}`;
 }
 
 /** La respuesta, o un `Error` con el `detail` que mandó el server. */
@@ -74,9 +92,8 @@ export async function listarProveedores(): Promise<Proveedor[]> {
 /**
  * Lo que `subirFactura` necesita de una hoja.
  *
- * En React Native, `FormData.append` no recibe un `File` sino este objeto: la
- * `uri` de la imagen en el teléfono, y el nombre y el tipo MIME con que va a
- * llegar al server. Es lo que va a producir la captura (picker hoy, escáner
+ * No es un `File` del browser: es la `uri` de la imagen en el teléfono, y el
+ * nombre y el tipo MIME con que va a llegar al server. Es lo que va a producir la captura (picker hoy, escáner
  * mañana), y es lo único que esta capa sabe de ella.
  */
 export interface HojaSubida {
@@ -93,7 +110,7 @@ export interface HojaSubida {
  * `list[UploadFile]`. Es lo que después decide, en la fusión, cuál recuadro de
  * totales manda.
  *
- * El `Content-Type` NO se setea a mano: lo arma React Native con el `boundary`
+ * El `Content-Type` NO se setea a mano: lo arma el `fetch` de Expo con el `boundary`
  * del multipart, igual que el browser, y escribirlo rompe el parseo del otro
  * lado.
  *
@@ -108,9 +125,21 @@ export async function subirFactura(
   const form = new FormData();
   form.append("proveedor_id", String(proveedorId));
   for (const hoja of hojas) {
+    // No va el `{ uri, name, type }` clásico de React Native: desde el SDK 52
+    // el `fetch` global es el de Expo (`expo/fetch`), que no lo entiende y
+    // falla con "Unsupported FormDataPart implementation". Lo que sí acepta es
+    // cualquier objeto con `bytes()`, y de ese objeto toma `name` y `type` para
+    // la parte del multipart. El `File` de expo-file-system tiene `bytes()`,
+    // pero su `name` es el de la uri y no se puede cambiar, y el nombre importa
+    // (ver `aHoja` en `factura/captura.ts`): por eso se lo envuelve.
     // El cast es sólo para TypeScript, que tipa `FormData` con la versión del
-    // browser (string | Blob). En runtime React Native espera este objeto.
-    const parte = { uri: hoja.uri, name: hoja.nombre, type: hoja.tipo };
+    // browser (string | Blob).
+    const archivo = new File(hoja.uri);
+    const parte = {
+      name: hoja.nombre,
+      type: hoja.tipo,
+      bytes: () => archivo.bytes(),
+    };
     form.append("imagenes", parte as unknown as Blob);
   }
 
