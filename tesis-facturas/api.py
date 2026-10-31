@@ -11,6 +11,21 @@ arrastra la dependencia, y `extraer_json` —que es stdlib puro— se puede usar
 una máquina que no la tenga instalada.
 
     from api import get_client, data_url, extraer_json
+
+**Otros proveedores** (29/10/2026). Un modelo con prefijo va a otra API:
+`deepseek:` a DeepSeek con `DEEPSEEK_API_KEY`, `nanogpt:` a NanoGPT con
+`NANO_GPT_API_KEY`; sin prefijo, a NVIDIA. `proveedor()` parte el nombre y
+`get_client(nombre)` da el cliente. `get_client()` sin argumentos sigue siendo
+NVIDIA: lo usan así `ocr/` y stock, y no cambian.
+
+NanoGPT es un intermediario: reparte cada modelo entre los proveedores que lo
+sirven. Sin elegir uno, cobra el precio de lista del modelo; los que no tienen
+proveedores para elegir (`kimi-k3.1-pro`, hoy) sólo se pueden pedir así.
+
+`deepseek-flash` es un alias que DeepSeek mueve a cada versión nueva, así que la
+versión va escrita a mano después de una `@` (`deepseek:deepseek-flash@1017`):
+queda en el nombre del caché y en el sobre, y a la API le llega sin ella. Nadie
+la verifica: cuando el changelog anuncia otra versión, se cambia el sufijo.
 """
 
 from __future__ import annotations
@@ -23,10 +38,13 @@ import os
 import re
 from pathlib import Path
 
-__all__ = ["BASE_URL", "RUTA_ENV", "cargar_env", "get_client", "data_url",
-           "extraer_json"]
+__all__ = ["BASE_URL", "RUTA_ENV", "cargar_env", "PROVEEDORES", "proveedor",
+           "get_client", "data_url", "extraer_json"]
 
 BASE_URL = "https://integrate.api.nvidia.com/v1"
+# prefijo del modelo → (URL de la API, variable de la key)
+PROVEEDORES = {"deepseek": ("https://api.deepseek.com", "DEEPSEEK_API_KEY"),
+               "nanogpt": ("https://nano-gpt.com/api/v1", "NANO_GPT_API_KEY")}
 
 
 # --------------------------------------------------------------------------
@@ -86,10 +104,29 @@ def _api_key() -> str:
         ) from e
 
 
-@functools.lru_cache(maxsize=1)
-def get_client():
+def proveedor(modelo: str) -> tuple[str, str]:
+    """`deepseek:x@1017` → `("deepseek", "x")`; sin prefijo → `("nvidia", modelo)`.
+
+    La `@versión` es sólo para el nombre del caché: la API no la conoce.
+    """
+    modelo = modelo.partition("@")[0]
+    prefijo, _, resto = modelo.partition(":")
+    if prefijo in PROVEEDORES:
+        return prefijo, resto
+    return "nvidia", modelo
+
+
+@functools.lru_cache(maxsize=None)
+def get_client(nombre: str = "nvidia"):
     from openai import OpenAI
 
+    if nombre in PROVEEDORES:
+        url, variable = PROVEEDORES[nombre]
+        clave = os.environ.get(variable)
+        if not clave:
+            raise RuntimeError(f"No encontré {variable}. Ponela en {RUTA_ENV} "
+                               f"como `{variable}=...`.")
+        return OpenAI(base_url=url, api_key=clave)
     return OpenAI(base_url=BASE_URL, api_key=_api_key())
 
 

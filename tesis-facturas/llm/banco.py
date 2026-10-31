@@ -53,7 +53,7 @@ __all__ = [
 # propósito — medir contra otro ground truth haría incomparables los resultados.
 DIR_IMAGENES = Path(os.environ.get("DIR_IMAGENES", "../imagenes"))
 DIR_GT = Path(os.environ.get("DIR_GT", "../imagenes/respuestaEsperada"))
-DIR_SALIDA = Path(os.environ.get("DIR_SALIDA_LLM", "../imagenes/respuestaPipelineLLMKimi"))
+DIR_SALIDA = Path(os.environ.get("DIR_SALIDA_LLM", "../imagenes/respuestaPipelineLLMKimiK31Pro"))
 
 # Qué imágenes forman cada factura, para las que vienen en más de una hoja:
 #

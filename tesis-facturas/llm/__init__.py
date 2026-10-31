@@ -22,6 +22,6 @@ Dos entradas, igual que en `ocr/`:
     from llm.pipeline import extraer         # correrlo
     from llm.banco import resumen            # medirlo
 
-Este pipeline corre local: no necesita GPU, sólo `NVIDIA_API_KEY` y
-`requirements-llm.txt`.
+Este pipeline corre local: no necesita GPU, sólo `NANO_GPT_API_KEY` (la del
+modelo por defecto) y `requirements-llm.txt`.
 """

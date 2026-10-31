@@ -13,7 +13,7 @@ ejecutarían todas de corrido y, con el caché frío, eso son llamadas pagas a l
 API. Es la misma propiedad que tenía el notebook, sólo que un `.py` parece más
 ejecutable de lo que es. Se usa celda por celda con `Shift+Enter`.
 
-Requisitos: `pip install -r requirements-llm.txt` y `NVIDIA_API_KEY` en el
+Requisitos: `pip install -r requirements-llm.txt` y `NANO_GPT_API_KEY` en el
 entorno. Se corre desde la raíz del repo.
 """
 

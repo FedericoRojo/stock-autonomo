@@ -115,7 +115,7 @@ rechaza el documento **entero** por un separador. Ya pasó. No vuelvas a poner
 
 ```bash
 pip install -r requirements-llm.txt   # sin paddle: instala en segundos
-export NVIDIA_API_KEY=...
+export NANO_GPT_API_KEY=...           # el default: Kimi K3.1 Pro por NanoGPT
 python -m llm.banco
 ```
 

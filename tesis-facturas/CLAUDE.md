@@ -4,7 +4,7 @@ Dos pipelines que extraen la tabla de items de fotos de facturas argentinas, par
 compararlos entre sí. Todo corre **local**: no se usa Colab ni notebooks.
 
 ```
-api.py       cliente del LLM (NVIDIA). Lo único que sabe hablar con la API.
+api.py       cliente del LLM (NVIDIA, NanoGPT, DeepSeek). Lo único que sabe hablar con la API.
 nucleo/      el contrato de salida y la medición. Compartido por los dos.
 ocr/         pipeline A — visión + PaddleOCR + geometría.
 llm/         pipeline B — una llamada a un LLM multimodal.
@@ -45,7 +45,8 @@ Son dos y no comparten nada. Instalá el del pipeline que vayas a correr:
 ```bash
 pip install -r requirements-ocr.txt    # A: trae paddle, pesa
 pip install -r requirements-llm.txt    # B: openai y poco más, instala en segundos
-export NVIDIA_API_KEY=...              # Windows: set NVIDIA_API_KEY=...
+export NVIDIA_API_KEY=...              # A. Windows: set NVIDIA_API_KEY=...
+export NANO_GPT_API_KEY=...            # B (el default, Kimi K3.1 Pro)
 ```
 
 La key y el modelo también salen de un `.env` en la raíz: `cp .env.example .env`

@@ -78,7 +78,8 @@ python -m venv .venv && . .venv/bin/activate     # Windows: .venv\Scripts\activa
 pip install -r requirements-ocr.txt              # pipeline A (trae paddle)
 pip install -r requirements-llm.txt              # pipeline B (instala en segundos)
 
-export NVIDIA_API_KEY=...                        # Windows: set NVIDIA_API_KEY=...
+export NVIDIA_API_KEY=...                        # pipeline A. Windows: set NVIDIA_API_KEY=...
+export NANO_GPT_API_KEY=...                      # pipeline B
 ```
 
 ```bash

@@ -1,7 +1,7 @@
 # Pipeline B: la factura leída directamente por un LLM multimodal.
 #
 # Una llamada HTTP con la imagen en base64: no hay GPU, no hay modelos locales,
-# no hay paddle. Instala en segundos. Necesita `NVIDIA_API_KEY` en el entorno.
+# no hay paddle. Instala en segundos. Necesita `NANO_GPT_API_KEY` en el entorno.
 -r requirements.txt
 
 openai

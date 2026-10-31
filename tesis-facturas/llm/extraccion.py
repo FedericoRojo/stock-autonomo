@@ -25,7 +25,7 @@ import os
 from datetime import datetime, timezone
 from pathlib import Path
 
-from api import data_url, extraer_json, get_client
+from api import data_url, extraer_json, get_client, proveedor
 from nucleo.esquema import (CAMPOS_ITEM, ESQUEMA, ITEM_NUMERICOS,
                             documento_vacio)
 from nucleo.valores import a_numero, a_texto
@@ -36,12 +36,20 @@ __all__ = ["MODELO_FACTURA", "DIR_CACHE", "RespuestaVacia", "pedir_factura",
            "cargar_respuesta", "a_documento", "hoja_declarada", "sobre_de",
            "extraer"]
 
+# Por NanoGPT desde el 29/10/2026: `moonshotai/kimi-k3` de NVIDIA dejó de andar.
 MODELO_FACTURA = os.environ.get(
-    "MODELO_FACTURA", "moonshotai/kimi-k3")
+    "MODELO_FACTURA", "nanogpt:moonshotai/kimi-k3.1-pro")
 
 # Adentro del repo pero ignorada por git (`data/*` en .gitignore): son datos de
 # facturas reales, igual que el ground truth.
 DIR_CACHE = Path(os.environ.get("DIR_CACHE_LLM", "data/llm"))
+
+# El tope de salida de cada proveedor. DeepSeek razona por defecto, y lo dejamos
+# así: el razonamiento sale del mismo `max_tokens`, y con 4096 —la hoja 1 de
+# `factura2` sola ya gasta ~3650 de JSON— cortaría la respuesta y se perdería la
+# factura entera. Con razonamiento, además, ignora `temperature`. Por NanoGPT,
+# Kimi K3.1 Pro razona siempre: mismo tope.
+MAX_TOKENS = {"nvidia": 4096, "deepseek": 32768, "nanogpt": 32768}
 
 
 class RespuestaVacia(Exception):
@@ -50,7 +58,7 @@ class RespuestaVacia(Exception):
 
 def _slug(modelo: str) -> str:
     """`nvidia/nemotron-3-nano` → `nvidia-nemotron-3-nano`, para usarlo de nombre."""
-    return modelo.replace("/", "-").replace(":", "-")
+    return modelo.replace("/", "-").replace(":", "-").replace("@", "-")
 
 
 def ruta_cache(nombre: str, modelo: str = MODELO_FACTURA) -> Path:
@@ -76,15 +84,16 @@ def pedir_factura(ruta: str | Path, modelo: str = MODELO_FACTURA,
     no se sabe a qué prompt corresponde, y el caché deja de servir para comparar.
     """
     ruta = Path(ruta)
-    rta = get_client().chat.completions.create(
-        model=modelo,
+    nombre_proveedor, modelo_api = proveedor(modelo)
+    rta = get_client(nombre_proveedor).chat.completions.create(
+        model=modelo_api,
         messages=[
             {"role": "system", "content": PROMPT_FACTURA},
             {"role": "user", "content": [
                 {"type": "image_url", "image_url": {"url": data_url(ruta)}}
             ]},
         ],
-        max_tokens=4096,
+        max_tokens=MAX_TOKENS[nombre_proveedor],
         temperature=0.0,
     )
     eleccion = rta.choices[0]
