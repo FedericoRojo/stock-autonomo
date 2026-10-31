@@ -14,13 +14,13 @@ import { capturarHojas, type Hoja, type Origen } from "@/factura/captura";
  * numera a la vista, y se puede reordenar con ↑ ↓.
  */
 
-/** El mismo tope que `TOPE_BYTES` en `stock/app/entorno.py`. */
+/** El mismo tope que `TOPE_BYTES` en `stock/app/base/entorno.py`. */
 const TOPE_BYTES = 15 * 1024 * 1024;
 
 /**
  * Por qué el server rechazaría esta hoja, o `null`.
  *
- * Duplica las validaciones de `stock/app/subidas.py`, y la duplicación vale la
+ * Duplica las validaciones de `stock/app/facturas/subidas.py`, y la duplicación vale la
  * pena: del otro lado el rechazo llega después de haber subido los bytes, y en
  * el caso de una factura de varias hojas, después de haber esperado. El peso
  * puede venir vacío (no todos los orígenes lo informan); en ese caso decide el

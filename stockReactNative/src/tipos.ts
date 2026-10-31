@@ -68,7 +68,7 @@ export interface RespuestaFactura {
 
 /**
  * Las unidades de `contenido`. Espejo de `UNIDADES_VALIDAS` en
- * `stock/app/enriquecer.py`: el server rechaza (422) cualquier otra.
+ * `stock/app/facturas/enriquecer.py`: el server rechaza (422) cualquier otra.
  */
 export const UNIDADES_CONTENIDO = ["ml", "cc", "g", "kg", "l", "m", "hojas", "u"] as const;
 export type UnidadContenido = (typeof UNIDADES_CONTENIDO)[number];
@@ -110,7 +110,7 @@ export interface Candidato {
   fts: number | null;
   jaccard_num: number | null;
   score: number | null;
-  /** Arranca en 1, no en 0 (`app/buscar.py`). */
+  /** Arranca en 1, no en 0 (`app/catalogo/buscar.py`). */
   rank: number;
   /** Por qué puertas entró: alias, trgm, fts. */
   via: string[];

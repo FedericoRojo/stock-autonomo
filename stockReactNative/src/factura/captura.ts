@@ -64,7 +64,7 @@ export async function capturarHojas(origen: Origen): Promise<Hoja[]> {
  * Del asset del picker a una hoja con nombre y tipo confiables.
  *
  * El nombre no es cosmético: el server guarda la hoja con la extensión del
- * nombre (`_extension` en `stock/app/subidas.py`) y de esa extensión sale el
+ * nombre (`_extension` en `stock/app/facturas/subidas.py`) y de esa extensión sale el
  * tipo de imagen que le llega al modelo. La cámara puede devolver `fileName`
  * vacío, así que en ese caso el nombre se arma con la extensión que
  * corresponde al `mimeType`.
