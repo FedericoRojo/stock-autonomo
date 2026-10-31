@@ -10,6 +10,7 @@ import {
   agrupar,
   aRenglones,
   claveDe,
+  factoresIniciales,
   type Decision,
   type Grupo,
 } from "@/factura/agrupar";
@@ -36,6 +37,10 @@ import type {
  *
  * Las decisiones son estado de esta pantalla, no del Context: volver al
  * resultado y entrar de nuevo arranca de cero, igual que en la web.
+ *
+ * El factor de cada grupo es un estado aparte y no parte de la `Decision`: no
+ * depende de qué producto se eligió, así que cambiar de candidato no tiene por
+ * qué perderlo. Arranca con el del alias, o 1 (`factoresIniciales`).
  */
 
 /** Las decisiones iniciales: sólo lo que resolvió el alias. */
@@ -68,6 +73,7 @@ export function PantallaConfirmar({
   // datos de entrada no cambian mientras la pantalla está abierta.
   const [grupos] = useState(() => agrupar(candidatos.renglones, factura.doc.items));
   const [decisiones, setDecisiones] = useState(() => preseleccion(grupos));
+  const [factores, setFactores] = useState(() => factoresIniciales(grupos));
 
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -85,11 +91,20 @@ export function PantallaConfirmar({
     });
   }
 
+  function cambiarFactor(grupo: Grupo, f: number | null) {
+    setFactores((previos) => new Map(previos).set(claveDe(grupo), f));
+  }
+
   // Un producto nuevo sin nombre no cuenta como decidido: el server lo
-  // rechazaría (el nombre tiene largo mínimo 1) con un 422 poco legible.
-  const completas = [...decisiones.values()].filter(
-    (d) => d.tipo !== "nuevo" || d.nombre.trim() !== "",
-  ).length;
+  // rechazaría (el nombre tiene largo mínimo 1) con un 422 poco legible. Lo
+  // mismo un renglón que suma stock con un factor inválido.
+  const completas = grupos.filter((g) => {
+    const d = decisiones.get(claveDe(g));
+    if (!d) return false;
+    if (d.tipo === "descartar") return true;
+    if (d.tipo === "nuevo" && d.nombre.trim() === "") return false;
+    return factores.get(claveDe(g)) != null;
+  }).length;
   const faltan = grupos.length - completas;
   const fusionados = grupos.filter((g) => g.filas.length > 1);
 
@@ -114,7 +129,9 @@ export function PantallaConfirmar({
     setError(null);
     setEnviando(true);
     try {
-      onListo(await confirmarFactura(factura.id, aRenglones(grupos, decisiones)));
+      onListo(
+        await confirmarFactura(factura.id, aRenglones(grupos, decisiones, factores)),
+      );
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -156,6 +173,8 @@ export function PantallaConfirmar({
               grupo={g}
               decision={decisiones.get(claveDe(g))}
               onDecidir={(d) => decidir(g, d)}
+              factor={factores.get(claveDe(g)) ?? null}
+              onFactor={(f) => cambiarFactor(g, f)}
             />
           ))}
         </SeguirFoco>

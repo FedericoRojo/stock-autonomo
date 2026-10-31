@@ -6,6 +6,7 @@ import { colores, comunes } from "@/estilos";
 import type { Decision, Grupo } from "@/factura/agrupar";
 import { diferencias, textoAtributos } from "@/factura/atributos";
 import { BuscadorProducto } from "@/factura/BuscadorProducto";
+import { FactorStock } from "@/factura/FactorStock";
 import { FormAtributos } from "@/factura/FormAtributos";
 import type { Atributos, Candidato } from "@/tipos";
 
@@ -21,6 +22,9 @@ import type { Atributos, Candidato } from "@/tipos";
  * propuesta del LLM. Con un producto elegido se muestran los que ese producto
  * ya tiene —son con los que se queda— y, si el renglón dice otra marca, color
  * o contenido, un aviso: puede ser el producto equivocado.
+ *
+ * Cuánto entra al stock (`FactorStock`) se muestra sólo cuando el renglón va
+ * a sumar: con un producto elegido o uno nuevo. Descartado no suma nada.
  */
 
 function num(v: number | null): string {
@@ -42,10 +46,15 @@ export function RenglonConfirmar({
   grupo,
   decision,
   onDecidir,
+  factor,
+  onFactor,
 }: {
   grupo: Grupo;
   decision: Decision | undefined;
   onDecidir: (d: Decision | undefined) => void;
+  /** El factor del grupo; `null` si lo tipeado no es válido. */
+  factor: number | null;
+  onFactor: (f: number | null) => void;
 }) {
   const [verOriginales, setVerOriginales] = useState(false);
   const [buscando, setBuscando] = useState(false);
@@ -254,6 +263,15 @@ export function RenglonConfirmar({
         <Text style={comunes.ayuda}>
           Se guarda el renglón, pero no suma stock a ningún producto.
         </Text>
+      )}
+      {(decision?.tipo === "producto" || decision?.tipo === "nuevo") && (
+        <FactorStock
+          cantidad={grupo.cantidad}
+          factor={factor}
+          factorAlias={grupo.factor}
+          sugerido={grupo.factor_sugerido}
+          onCambio={onFactor}
+        />
       )}
       {avisos.map((a) => (
         <Text key={a} style={styles.diferencia}>

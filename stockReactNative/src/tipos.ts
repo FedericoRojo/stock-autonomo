@@ -125,6 +125,17 @@ export interface CandidatosRenglon {
   via_alias: boolean;
   /** Lo que el LLM propuso para este renglón. `null` si el enriquecimiento falló. */
   atributos: Atributos | null;
+  /**
+   * El factor aprendido: el del alias, cuando `via_alias`. Es el que se usa si
+   * el usuario no lo cambia. `null` sin alias.
+   */
+  factor: number | null;
+  /**
+   * Lo que sugiere el contenido (`X 100 UND` → 100), para OFRECERLO sin
+   * aplicarlo: `X 48 HJS` también sugiere 48, y un cuaderno se vende entero.
+   * Viene aunque haya alias; mostrarlo o no lo decide la pantalla.
+   */
+  factor_sugerido: number | null;
   candidatos: Candidato[];
 }
 
@@ -141,6 +152,11 @@ export interface CandidatosFactura {
 export interface RenglonConfirmado {
   fila: number;
   item: ItemFactura;
+  /**
+   * Cuántas unidades de stock trae una unidad facturada: entra
+   * `cantidad × factor`. Entero ≥ 1; sin él, 1. Se ignora si se descarta.
+   */
+  factor?: number;
   producto_id?: number;
   /** Los atributos van sólo con `nuevo`: un producto existente se queda con los suyos. */
   nuevo?: { nombre: string; atributos?: Atributos };

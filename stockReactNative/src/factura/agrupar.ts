@@ -53,6 +53,10 @@ export interface Grupo {
   via_alias: boolean;
   /** La propuesta del LLM para la primera fila; misma regla que `candidatos`. */
   atributos: Atributos | null;
+  /** El factor del alias, o `null`. Mismo código, mismo alias: es el de todas. */
+  factor: number | null;
+  /** Lo que sugiere el contenido de la primera fila, como `atributos`. */
+  factor_sugerido: number | null;
   candidatos: Candidato[];
   /** Los items originales, en el orden de `filas`. Es lo que se manda al confirmar. */
   items: ItemFactura[];
@@ -130,6 +134,8 @@ export function agrupar(
       importe: item?.importe ?? null,
       via_alias: r.via_alias,
       atributos: r.atributos,
+      factor: r.factor,
+      factor_sugerido: r.factor_sugerido,
       candidatos: r.candidatos,
       items: [item],
     };
@@ -150,31 +156,56 @@ export function agrupar(
  * renglón queda como estaba impreso en el papel, y lo único que comparten es a
  * qué producto van.
  *
+ * El factor también es del grupo y va igual en cada fila: el server exige que
+ * las filas de un mismo código coincidan, porque el alias guarda uno solo.
+ * Cada fila suma su propia `cantidad × factor`.
+ *
  * Los grupos sin decidir no aportan filas, así que el resultado queda corto y
  * el server lo rechaza. Es a propósito: quien llama comprueba que no falte
- * ninguna antes de mandar.
+ * ninguna antes de mandar. Lo mismo un grupo que suma stock con un factor
+ * inválido (`null`): no se completa con 1 en silencio.
  */
 export function aRenglones(
   grupos: Grupo[],
   decisiones: Map<string, Decision>,
+  factores: Map<string, number | null>,
 ): RenglonConfirmado[] {
   const renglones: RenglonConfirmado[] = [];
   for (const grupo of grupos) {
     const d = decisiones.get(claveDe(grupo));
     if (!d) continue;
-    grupo.filas.forEach((fila, i) => {
-      const base = { fila, item: grupo.items[i] };
-      if (d.tipo === "producto")
-        renglones.push({ ...base, producto_id: d.producto_id });
-      else if (d.tipo === "nuevo")
-        renglones.push({
-          ...base,
-          nuevo: d.atributos
-            ? { nombre: d.nombre, atributos: d.atributos }
-            : { nombre: d.nombre },
-        });
-      else renglones.push({ ...base, descartar: true });
-    });
+
+    // Lo que va igual en todas las filas del grupo: a dónde, y con qué factor.
+    let destino: Omit<RenglonConfirmado, "fila" | "item">;
+    if (d.tipo === "descartar") {
+      destino = { descartar: true };
+    } else {
+      const factor = factores.get(claveDe(grupo));
+      if (factor == null) continue; // inválido: el grupo no está decidido
+      destino =
+        d.tipo === "producto"
+          ? { factor, producto_id: d.producto_id }
+          : {
+              factor,
+              nuevo: d.atributos
+                ? { nombre: d.nombre, atributos: d.atributos }
+                : { nombre: d.nombre },
+            };
+    }
+
+    grupo.filas.forEach((fila, i) =>
+      renglones.push({ fila, item: grupo.items[i], ...destino }),
+    );
   }
   return renglones.sort((a, b) => a.fila - b.fila);
+}
+
+/**
+ * El factor con el que arranca cada grupo: el del alias si hay, si no 1.
+ *
+ * La sugerencia del contenido NO entra acá: se ofrece en la pantalla y la
+ * aplica un toque. Arrancar con ella multiplicaría los cuadernos `X 48 HJS`.
+ */
+export function factoresIniciales(grupos: Grupo[]): Map<string, number | null> {
+  return new Map(grupos.map((g) => [claveDe(g), g.factor ?? 1]));
 }
