@@ -25,6 +25,7 @@ import type {
   CandidatosFactura,
   Proveedor,
   RenglonConfirmado,
+  RespuestaChat,
   RespuestaFactura,
   ResumenConfirmacion,
 } from "./tipos";
@@ -208,4 +209,32 @@ export async function confirmarFactura(
       body: JSON.stringify({ renglones }),
     }),
   );
+}
+
+/**
+ * Un mensaje al chat de β → su respuesta. Tarda unos segundos (el LLM).
+ *
+ * Hay un solo chat en el server y la conversación es lineal: un 409 quiere
+ * decir que todavía no llegó la respuesta del mensaje anterior. La pantalla no
+ * deja mandar otro mientras espera, así que en la práctica no pasa.
+ */
+export async function mandarMensaje(texto: string): Promise<RespuestaChat> {
+  return json<RespuestaChat>(
+    await fetch(`${urlServer()}/chat/mensaje`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ texto }),
+    }),
+  );
+}
+
+/**
+ * Cierra la conversación en el server y la próxima empieza de cero. No borra
+ * nada de la base: la conversación queda en el registro para medir.
+ *
+ * Contesta 204, sin cuerpo, así que no pasa por `json` salvo para el error.
+ */
+export async function resetearChat(): Promise<void> {
+  const res = await fetch(`${urlServer()}/chat/reset`, { method: "POST" });
+  if (!res.ok) await json<never>(res);
 }

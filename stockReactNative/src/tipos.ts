@@ -174,6 +174,19 @@ export interface ResumenConfirmacion {
   en_top_k: number;
 }
 
+/** La respuesta de `POST /chat/mensaje`: lo que contestó β a un mensaje. */
+export interface RespuestaChat {
+  /** El texto de β, por plantilla. Una lista viene numerada, con saltos de línea. */
+  texto: string;
+  /** β no tiene pedidos abiertos. No cierra el chat: si se sigue escribiendo, empieza otro pedido. */
+  termina: boolean;
+  /** Lo que tardó β de punta a punta en el server (LLM, embeddings y búsqueda). */
+  latencia_s: number;
+  llamadas_llm: number;
+  /** Para buscarla después con `simular.py --ver --origen chat`. */
+  conversacion_id: number;
+}
+
 /** El orden de las nueve columnas, y cómo se titula cada una en la tabla. */
 export const COLUMNAS_ITEM: { campo: keyof ItemFactura; titulo: string }[] = [
   { campo: "codigo", titulo: "código" },
