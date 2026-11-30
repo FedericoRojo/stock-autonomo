@@ -1,5 +1,0 @@
-pandas
-pydantic>=2
-
-[llm]
-openai
