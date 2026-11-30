@@ -48,7 +48,8 @@ from __future__ import annotations
 
 import logging
 
-from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
+from fastapi import (BackgroundTasks, FastAPI, File, Form, HTTPException, Query,
+                     UploadFile)
 from fastapi.middleware.cors import CORSMiddleware
 
 from .base.entorno import CORS_ORIGENES
@@ -56,6 +57,7 @@ from .catalogo import catalogo
 from .catalogo.buscar import buscar
 from .catalogo.catalogo import ProveedorDuplicado
 from .conversacion.chat import Chat, ContratoRoto, Ocupado, sistema_del_chat
+from .conversacion.embeddings import completar_catalogo
 from .esquemas import (Candidato, CandidatosFactura, CandidatosRenglon,
                        ConfirmacionFactura, MensajeCliente, Proveedor, ProveedorNuevo,
                        RespuestaChat, RespuestaFactura, ResumenConfirmacion)
@@ -319,8 +321,8 @@ def candidatos_factura(
 
 
 @app.post("/facturas/{id_subida}/confirmar", response_model=ResumenConfirmacion)
-def confirmar_factura(id_subida: str,
-                      body: ConfirmacionFactura) -> ResumenConfirmacion:
+def confirmar_factura(id_subida: str, body: ConfirmacionFactura,
+                      tareas: BackgroundTasks) -> ResumenConfirmacion:
     """El usuario decidió cada renglón. Se escribe todo, o nada.
 
     Un renglón puede ir a un producto del catálogo, a uno nuevo, o descartarse.
@@ -332,6 +334,9 @@ def confirmar_factura(id_subida: str,
     lo que devolvió el GET: la pantalla existe para corregir. Lo que se guarda
     es lo confirmado; lo leído queda en `data/facturas/<id>.json` como
     procedencia.
+
+    Si la factura creó productos, sus embeddings se calculan después de
+    responder: sin ellos, la búsqueda del chat por embeddings no los ve.
     """
     meta, extraccion, proveedor = _factura(id_subida)
     try:
@@ -347,7 +352,18 @@ def confirmar_factura(id_subida: str,
     except ValueError as e:
         # `crear_producto` con un nombre sin letras ni dígitos.
         raise HTTPException(status_code=400, detail=str(e)) from e
+    if resumen["nuevos"]:
+        tareas.add_task(_embeber_nuevos, id_subida)
     return ResumenConfirmacion(**resumen)
+
+
+def _embeber_nuevos(id_subida: str) -> None:
+    # Una falla acá NO es una falla de la confirmación: el stock ya se cargó.
+    # Los productos quedan sin embedding y `scripts.embeddings` los completa.
+    try:
+        completar_catalogo()
+    except Exception:
+        log.exception("fallaron los embeddings de los productos de %s", id_subida)
 
 
 # ---------------------------------------------------------------------------

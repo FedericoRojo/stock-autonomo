@@ -137,8 +137,9 @@ CREATE TABLE producto (
 
   -- El embedding del producto (etapa 1 de la búsqueda conversacional): lo que
   -- encuentra "algo para alumbrar" → linterna sin compartir palabras. Lo
-  -- escribe `scripts/embeddings.py` con `app/embeddings.py`, sobre nombre +
-  -- tipo + marca + alias. NULL en todo producto recién creado hasta correrlo.
+  -- escribe `completar_catalogo()` de `app/conversacion/embeddings.py`, sobre
+  -- nombre + tipo + marca + alias: el endpoint de confirmar después de crear
+  -- productos, y `scripts/embeddings.py` para el seed o si eso falló.
   --
   -- `vector` SIN dimensión a propósito: la dimensión es del modelo, y fijarla
   -- ataría el esquema a uno. `embedding_modelo` dice cuál lo calculó, porque

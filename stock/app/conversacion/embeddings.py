@@ -20,6 +20,10 @@ corrida de medición repetida no hace llamadas.
 
 `openai` se importa adentro de la llamada, como en `enriquecer`: importar esto
 no exige el SDK ni la key, y las funciones puras se testean sin red.
+
+`completar_catalogo()` escribe los vectores en `producto.embedding`. La llaman
+`scripts/embeddings.py` y el endpoint de confirmar, después de que una factura
+crea productos nuevos.
 """
 
 from __future__ import annotations
@@ -29,11 +33,13 @@ import json
 import os
 import time
 
+from ..base.db import transaccion
 from ..base.entorno import DIR_DATOS  # noqa: I001
 
 from api import get_client
 
-__all__ = ["MODELO_EMBEDDINGS", "embeber", "texto_producto", "literal"]
+__all__ = ["MODELO_EMBEDDINGS", "embeber", "texto_producto", "literal",
+           "completar_catalogo"]
 
 MODELO_EMBEDDINGS = os.environ.get("MODELO_EMBEDDINGS", "nvidia/nemotron-3-embed-1b")
 DIR_CACHE = DIR_DATOS / "embeddings"
@@ -99,3 +105,28 @@ def embeber(textos: list[str], tipo: str, modelo: str = MODELO_EMBEDDINGS) -> li
             ruta.write_text(json.dumps({"texto": t, "vector": v}), encoding="utf-8")
             vectores[t] = v
     return [vectores[t] for t in textos]
+
+
+def completar_catalogo(todos: bool = False, cx=None) -> int:
+    """Escribe `producto.embedding` y devuelve cuántos productos escribió.
+
+    Sin `todos`, sólo los que no tienen embedding o lo tienen de otro modelo:
+    los que `confirmar()` acaba de crear, y los que quedaron de una corrida
+    que falló. Con `todos`, el catálogo entero (del caché si el texto no cambió).
+    """
+    donde = "" if todos else ("WHERE embedding IS NULL "
+                              "OR embedding_modelo IS DISTINCT FROM %(modelo)s")
+    with transaccion(cx) as cx:
+        productos = cx.execute(
+            f"SELECT id, nombre, tipo, marca, alias_texto FROM producto {donde} "
+            f"ORDER BY id", {"modelo": MODELO_EMBEDDINGS}).fetchall()
+        if not productos:
+            return 0
+        textos = [texto_producto(p["nombre"], p["tipo"], p["marca"], p["alias_texto"])
+                  for p in productos]
+        vectores = embeber(textos, tipo="passage")
+        for producto, vector in zip(productos, vectores):
+            cx.execute("UPDATE producto SET embedding = %s::vector, "
+                       "embedding_modelo = %s WHERE id = %s",
+                       (literal(vector), MODELO_EMBEDDINGS, producto["id"]))
+    return len(productos)

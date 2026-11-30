@@ -451,7 +451,8 @@ app/
                    endpoint: la usan los scripts de medición y los tests.
     interpretar.py un mensaje → la lista de pedidos, sin el relleno (LLM).
     embeddings.py  texto → vector con el modelo de embeddings de NVIDIA, con
-                   caché en data/embeddings/.
+                   caché en data/embeddings/. Completa `producto.embedding`
+                   para el script y para confirmar (en segundo plano).
     buscar_cliente.py  un pedido → candidatos: la búsqueda léxica de
                    `catalogo/buscar.py` y la vectorial, fusionadas con RRF.
     facetas.py     los candidatos de una consulta → en qué difieren.
