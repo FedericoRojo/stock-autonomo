@@ -6,4 +6,4 @@
 *.tar.gz
 
 # permisos locales del agente
-.claude/settings.local.json
+**/.claude/settings.local.json
