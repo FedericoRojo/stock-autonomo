@@ -25,6 +25,7 @@ paso de confirmación.
 
 from __future__ import annotations
 
+import io
 import json
 import mimetypes
 import re
@@ -75,6 +76,39 @@ def _extension(hoja: HojaEntrante) -> str:
     return mimetypes.guess_extension(hoja.tipo or "") or ".jpg"
 
 
+# Hasta este peso la hoja se guarda tal cual llegó. Las fotos de galería que se
+# probaron pesaban menos de 1 MB; la foto de cámara en resolución completa
+# (3000×4000, 5 MB) hizo que el proveedor del modelo contestara 413: la imagen
+# viaja en base64 dentro del JSON, un tercio más pesada.
+PESO_SIN_ACHICAR = 2 * 1024 * 1024
+LADO_MAYOR = 2560
+
+
+def _achicar_si_pesa(contenido: bytes, extension: str) -> tuple[bytes, str]:
+    """Una hoja demasiado pesada → JPEG con el lado mayor en `LADO_MAYOR` px.
+
+    Es un arreglo para que la foto de cámara pase el límite del proveedor, no
+    una decisión medida: lo que está por debajo de `PESO_SIN_ACHICAR` no se
+    toca, así que las subidas que ya funcionaban le llegan al modelo igual que
+    antes.
+
+    `exif_transpose` aplica la rotación que el teléfono anota en el EXIF: al
+    reescribir el JPEG ese dato se pierde, y la hoja quedaría acostada. La
+    extensión vuelve como `.jpg` porque es lo que se escribe, y de ella sale el
+    mime del `data:` URL (ver `_extension`).
+    """
+    if len(contenido) <= PESO_SIN_ACHICAR:
+        return contenido, extension
+
+    from PIL import Image, ImageOps
+
+    imagen = ImageOps.exif_transpose(Image.open(io.BytesIO(contenido)))
+    imagen.thumbnail((LADO_MAYOR, LADO_MAYOR))
+    salida = io.BytesIO()
+    imagen.convert("RGB").save(salida, format="JPEG", quality=85)
+    return salida.getvalue(), ".jpg"
+
+
 def guardar(proveedor_id: int, hojas: Sequence[HojaEntrante]) -> tuple[str, list[Path]]:
     """Valida y escribe las hojas en orden. Devuelve `(id, rutas)`.
 
@@ -109,8 +143,9 @@ def guardar(proveedor_id: int, hojas: Sequence[HojaEntrante]) -> tuple[str, list
     DIR_SUBIDAS.mkdir(parents=True, exist_ok=True)
     rutas, detalle = [], []
     for n, hoja in enumerate(hojas, start=1):
-        ruta = DIR_SUBIDAS / f"{id_subida}_hoja{n}{_extension(hoja)}"
-        ruta.write_bytes(hoja.contenido)
+        contenido, extension = _achicar_si_pesa(hoja.contenido, _extension(hoja))
+        ruta = DIR_SUBIDAS / f"{id_subida}_hoja{n}{extension}"
+        ruta.write_bytes(contenido)
         rutas.append(ruta)
         detalle.append({"archivo": ruta.name, "original": hoja.nombre,
                         "tipo": hoja.tipo, "bytes": len(hoja.contenido)})
