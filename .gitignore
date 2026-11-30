@@ -7,3 +7,7 @@
 
 # permisos locales del agente
 **/.claude/settings.local.json
+
+# Facturas reales de proveedores y su ground truth: información sensible.
+# El código la espera acá (`parents[2] / "imagenes"`), pero no se publica.
+imagenes/
