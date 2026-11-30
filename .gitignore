@@ -1,0 +1,9 @@
+# Cada carpeta tiene su propio .gitignore (entornos, .env, data/, node_modules).
+# Acá va lo que no es de ninguna de las tres: videos de la demo y respaldos de la base.
+*.mp4
+*.mov
+*.dump
+*.tar.gz
+
+# permisos locales del agente
+.claude/settings.local.json
