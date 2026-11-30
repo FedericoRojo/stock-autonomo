@@ -1,0 +1,54 @@
+# La base de datos, para no instalar Postgres en la máquina.
+#
+#     docker compose up -d
+#     python -m scripts.db reset
+#
+# La imagen es `pgvector/pgvector` y no `postgres` a secas porque pgvector no
+# viene en la oficial y compilarlo en Windows es justamente el trámite que este
+# archivo existe para evitar. `pg_trgm` sí viene en contrib, en las dos.
+#
+# La columna de embeddings todavía no existe —la dimensión depende del modelo,
+# que se elige más adelante—, pero la extensión se instala desde el día uno para
+# que agregarla después sea un ALTER y no una migración de imagen.
+#
+# El volumen es nombrado y no un bind mount a ./data: `data/` de este repo son
+# las fotos y los .json del pipeline, y meter ahí adentro el directorio de
+# Postgres mezclaría dos cosas con ciclos de vida distintos. Para borrar la base
+# de raíz: `docker compose down -v`.
+
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    container_name: stock-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: stock
+      POSTGRES_PASSWORD: stock
+      POSTGRES_DB: stock
+    ports:
+      # 5442 afuera, 5432 adentro. El puerto raro no es capricho: en esta máquina
+      # hay dos Postgres instalados como servicio, ocupando 5432 y 5433.
+      #
+      # Y el modo de falla de pisarlos es desagradable, porque no falla: Windows
+      # deja que el contenedor bindee un puerto que ya escucha otro proceso, la
+      # conexión termina en el Postgres equivocado, y el error que ves es "la
+      # autentificación falló para el usuario «stock»" — que parece una
+      # contraseña mal puesta y es un puerto compartido. Docker recién se queja
+      # ("port is already allocated") cuando el que estaba es otro contenedor.
+      #
+      # Se mueve el contenedor y no se apagan los servicios locales: pueden estar
+      # sirviendo otra cosa, y la base de la tesis no tiene por qué pedir que
+      # apagues nada para arrancar.
+      - "5442:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      # `scripts/db.py` puede correr apenas `up -d` vuelve; sin esto, el primer
+      # reset falla porque el servidor todavía está inicializando el cluster.
+      test: ["CMD-SHELL", "pg_isready -U stock -d stock"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  pgdata:

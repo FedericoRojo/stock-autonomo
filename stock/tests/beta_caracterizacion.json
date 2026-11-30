@@ -1,0 +1,6903 @@
+{
+ "cero_es_no_tenemos": [
+  {
+   "mensaje": "auriculares",
+   "respuesta": {
+    "texto": "No tenemos auriculares.",
+    "acciones": [
+     {
+      "pedido": 0,
+      "texto": "auriculares",
+      "slots": {
+       "tipo": null,
+       "marca": null,
+       "color": null
+      },
+      "candidatos": [],
+      "accion": "no_tenemos"
+     }
+    ],
+    "llamadas_llm": 2,
+    "latencia_s": 1.0,
+    "termina": true,
+    "busquedas": [
+     {
+      "pedido": 0,
+      "texto": "auriculares",
+      "ids": [
+       10
+      ]
+     }
+    ],
+    "uso": {
+     "entrada": 200,
+     "salida": 10,
+     "sin_uso": 0
+    },
+    "avisos": [],
+    "estado": {
+     "pedidos": [
+      {
+       "pedido": 0,
+       "texto": "auriculares",
+       "slots": {
+        "tipo": null,
+        "marca": null,
+        "color": null
+       },
+       "candidatos": [],
+       "le_dijiste": null,
+       "preguntadas": [],
+       "espera": false,
+       "cerrado": true
+      }
+     ],
+     "llamadas": {
+      "interpretar": 1,
+      "filtrar": 1,
+      "facetas": 0
+     }
+    }
+   },
+   "llamadas": [
+    {
+     "dependencia": "interpretar_",
+     "args": [
+      "auriculares"
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    },
+    {
+     "dependencia": "buscar_",
+     "args": [
+      {
+       "texto": "auriculares"
+      }
+     ],
+     "kwargs": {
+      "k": 10
+     }
+    },
+    {
+     "dependencia": "filtrar_",
+     "args": [
+      "auriculares",
+      [
+       {
+        "producto_id": 10,
+        "nombre": "GOMA DE BORRAR"
+       }
+      ]
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    }
+   ]
+  }
+ ],
+ "uno_con_stock": [
+  {
+   "mensaje": "goma",
+   "respuesta": {
+    "texto": "Tengo GOMA DE BORRAR, disponible.",
+    "acciones": [
+     {
+      "pedido": 0,
+      "texto": "goma",
+      "slots": {
+       "tipo": null,
+       "marca": null,
+       "color": null
+      },
+      "candidatos": [
+       {
+        "producto_id": 10
+       }
+      ],
+      "accion": "responder",
+      "producto_id": 10,
+      "disponible": true,
+      "stock": 3.0,
+      "id_inventado": false,
+      "disponible_falso": false
+     }
+    ],
+    "llamadas_llm": 2,
+    "latencia_s": 1.0,
+    "termina": true,
+    "busquedas": [
+     {
+      "pedido": 0,
+      "texto": "goma",
+      "ids": [
+       10
+      ]
+     }
+    ],
+    "uso": {
+     "entrada": 200,
+     "salida": 10,
+     "sin_uso": 0
+    },
+    "avisos": [],
+    "estado": {
+     "pedidos": [
+      {
+       "pedido": 0,
+       "texto": "goma",
+       "slots": {
+        "tipo": null,
+        "marca": null,
+        "color": null
+       },
+       "candidatos": [
+        10
+       ],
+       "le_dijiste": null,
+       "preguntadas": [],
+       "espera": false,
+       "cerrado": true
+      }
+     ],
+     "llamadas": {
+      "interpretar": 1,
+      "filtrar": 1,
+      "facetas": 0
+     }
+    }
+   },
+   "llamadas": [
+    {
+     "dependencia": "interpretar_",
+     "args": [
+      "goma"
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    },
+    {
+     "dependencia": "buscar_",
+     "args": [
+      {
+       "texto": "goma"
+      }
+     ],
+     "kwargs": {
+      "k": 10
+     }
+    },
+    {
+     "dependencia": "filtrar_",
+     "args": [
+      "goma",
+      [
+       {
+        "producto_id": 10,
+        "nombre": "GOMA DE BORRAR"
+       }
+      ]
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    },
+    {
+     "dependencia": "stock_",
+     "args": [
+      [
+       10
+      ]
+     ],
+     "kwargs": {}
+    }
+   ]
+  }
+ ],
+ "uno_agotado": [
+  {
+   "mensaje": "goma",
+   "respuesta": {
+    "texto": "Tengo GOMA DE BORRAR, pero está agotado en este momento.",
+    "acciones": [
+     {
+      "pedido": 0,
+      "texto": "goma",
+      "slots": {
+       "tipo": null,
+       "marca": null,
+       "color": null
+      },
+      "candidatos": [
+       {
+        "producto_id": 10
+       }
+      ],
+      "accion": "responder",
+      "producto_id": 10,
+      "disponible": false,
+      "stock": 0.0,
+      "id_inventado": false,
+      "disponible_falso": false
+     }
+    ],
+    "llamadas_llm": 2,
+    "latencia_s": 1.0,
+    "termina": true,
+    "busquedas": [
+     {
+      "pedido": 0,
+      "texto": "goma",
+      "ids": [
+       10
+      ]
+     }
+    ],
+    "uso": {
+     "entrada": 200,
+     "salida": 10,
+     "sin_uso": 0
+    },
+    "avisos": [],
+    "estado": {
+     "pedidos": [
+      {
+       "pedido": 0,
+       "texto": "goma",
+       "slots": {
+        "tipo": null,
+        "marca": null,
+        "color": null
+       },
+       "candidatos": [
+        10
+       ],
+       "le_dijiste": null,
+       "preguntadas": [],
+       "espera": false,
+       "cerrado": true
+      }
+     ],
+     "llamadas": {
+      "interpretar": 1,
+      "filtrar": 1,
+      "facetas": 0
+     }
+    }
+   },
+   "llamadas": [
+    {
+     "dependencia": "interpretar_",
+     "args": [
+      "goma"
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    },
+    {
+     "dependencia": "buscar_",
+     "args": [
+      {
+       "texto": "goma"
+      }
+     ],
+     "kwargs": {
+      "k": 10
+     }
+    },
+    {
+     "dependencia": "filtrar_",
+     "args": [
+      "goma",
+      [
+       {
+        "producto_id": 10,
+        "nombre": "GOMA DE BORRAR"
+       }
+      ]
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    },
+    {
+     "dependencia": "stock_",
+     "args": [
+      [
+       10
+      ]
+     ],
+     "kwargs": {}
+    }
+   ]
+  }
+ ],
+ "de_dos_a_cuatro_lista": [
+  {
+   "mensaje": "cartulina verde",
+   "respuesta": {
+    "texto": "Tengo estas opciones:\n1. CARTULINA VERDE OSCURO\n2. CARTULINA VERDE PASTEL\n¿Cuál querés?",
+    "acciones": [
+     {
+      "pedido": 0,
+      "texto": "cartulina verde",
+      "slots": {
+       "tipo": null,
+       "marca": null,
+       "color": null
+      },
+      "candidatos": [
+       {
+        "producto_id": 1
+       },
+       {
+        "producto_id": 2
+       }
+      ],
+      "accion": "listar",
+      "opciones": [
+       1,
+       2
+      ],
+      "ids_inventados": []
+     }
+    ],
+    "llamadas_llm": 2,
+    "latencia_s": 1.0,
+    "termina": false,
+    "busquedas": [
+     {
+      "pedido": 0,
+      "texto": "cartulina verde",
+      "ids": [
+       1,
+       2
+      ]
+     }
+    ],
+    "uso": {
+     "entrada": 200,
+     "salida": 10,
+     "sin_uso": 0
+    },
+    "avisos": [],
+    "estado": {
+     "pedidos": [
+      {
+       "pedido": 0,
+       "texto": "cartulina verde",
+       "slots": {
+        "tipo": null,
+        "marca": null,
+        "color": null
+       },
+       "candidatos": [
+        1,
+        2
+       ],
+       "le_dijiste": "Tengo estas opciones:\n1. CARTULINA VERDE OSCURO\n2. CARTULINA VERDE PASTEL\n¿Cuál querés?",
+       "preguntadas": [],
+       "espera": false,
+       "cerrado": false
+      }
+     ],
+     "llamadas": {
+      "interpretar": 1,
+      "filtrar": 1,
+      "facetas": 0
+     }
+    }
+   },
+   "llamadas": [
+    {
+     "dependencia": "interpretar_",
+     "args": [
+      "cartulina verde"
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    },
+    {
+     "dependencia": "buscar_",
+     "args": [
+      {
+       "texto": "cartulina verde"
+      }
+     ],
+     "kwargs": {
+      "k": 10
+     }
+    },
+    {
+     "dependencia": "filtrar_",
+     "args": [
+      "cartulina verde",
+      [
+       {
+        "producto_id": 1,
+        "nombre": "CARTULINA VERDE OSCURO"
+       },
+       {
+        "producto_id": 2,
+        "nombre": "CARTULINA VERDE PASTEL"
+       }
+      ]
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    }
+   ]
+  }
+ ],
+ "cinco_o_mas_pregunta": [
+  {
+   "mensaje": "cuaderno",
+   "respuesta": {
+    "texto": "¿Qué color buscás? Tengo rojo, azul, verde.",
+    "acciones": [
+     {
+      "pedido": 0,
+      "texto": "cuaderno",
+      "slots": {
+       "tipo": null,
+       "marca": null,
+       "color": null
+      },
+      "candidatos": [
+       {
+        "producto_id": 3
+       },
+       {
+        "producto_id": 4
+       },
+       {
+        "producto_id": 5
+       },
+       {
+        "producto_id": 6
+       },
+       {
+        "producto_id": 7
+       },
+       {
+        "producto_id": 8
+       }
+      ],
+      "accion": "preguntar",
+      "faceta": "color",
+      "valores": [
+       "rojo",
+       "azul",
+       "verde"
+      ],
+      "separacion": 2.0
+     }
+    ],
+    "llamadas_llm": 3,
+    "latencia_s": 1.5,
+    "termina": false,
+    "busquedas": [
+     {
+      "pedido": 0,
+      "texto": "cuaderno",
+      "ids": [
+       3,
+       4,
+       5,
+       6,
+       7,
+       8
+      ]
+     }
+    ],
+    "uso": {
+     "entrada": 300,
+     "salida": 15,
+     "sin_uso": 0
+    },
+    "avisos": [],
+    "estado": {
+     "pedidos": [
+      {
+       "pedido": 0,
+       "texto": "cuaderno",
+       "slots": {
+        "tipo": null,
+        "marca": null,
+        "color": null
+       },
+       "candidatos": [
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+       ],
+       "le_dijiste": "¿Qué color buscás? Tengo rojo, azul, verde.",
+       "preguntadas": [
+        "color"
+       ],
+       "espera": false,
+       "cerrado": false
+      }
+     ],
+     "llamadas": {
+      "interpretar": 1,
+      "filtrar": 1,
+      "facetas": 1
+     }
+    }
+   },
+   "llamadas": [
+    {
+     "dependencia": "interpretar_",
+     "args": [
+      "cuaderno"
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    },
+    {
+     "dependencia": "buscar_",
+     "args": [
+      {
+       "texto": "cuaderno"
+      }
+     ],
+     "kwargs": {
+      "k": 10
+     }
+    },
+    {
+     "dependencia": "filtrar_",
+     "args": [
+      "cuaderno",
+      [
+       {
+        "producto_id": 3,
+        "nombre": "CUADERNO ROJO A4"
+       },
+       {
+        "producto_id": 4,
+        "nombre": "CUADERNO AZUL A4"
+       },
+       {
+        "producto_id": 5,
+        "nombre": "CUADERNO VERDE A4"
+       },
+       {
+        "producto_id": 6,
+        "nombre": "CUADERNO ROJO A5"
+       },
+       {
+        "producto_id": 7,
+        "nombre": "CUADERNO AZUL A5"
+       },
+       {
+        "producto_id": 8,
+        "nombre": "CUADERNO VERDE A5"
+       }
+      ]
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    },
+    {
+     "dependencia": "productos_",
+     "args": [
+      [
+       3,
+       4,
+       5,
+       6,
+       7,
+       8
+      ]
+     ],
+     "kwargs": {}
+    },
+    {
+     "dependencia": "facetas_",
+     "args": [
+      [
+       {
+        "producto_id": 3,
+        "nombre": "CUADERNO ROJO A4"
+       },
+       {
+        "producto_id": 4,
+        "nombre": "CUADERNO AZUL A4"
+       },
+       {
+        "producto_id": 5,
+        "nombre": "CUADERNO VERDE A4"
+       },
+       {
+        "producto_id": 6,
+        "nombre": "CUADERNO ROJO A5"
+       },
+       {
+        "producto_id": 7,
+        "nombre": "CUADERNO AZUL A5"
+       },
+       {
+        "producto_id": 8,
+        "nombre": "CUADERNO VERDE A5"
+       }
+      ]
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    }
+   ]
+  }
+ ],
+ "filtra_los_guardados": [
+  {
+   "mensaje": "cartulina verde",
+   "respuesta": {
+    "texto": "Tengo estas opciones:\n1. CARTULINA VERDE OSCURO\n2. CARTULINA VERDE PASTEL\n¿Cuál querés?",
+    "acciones": [
+     {
+      "pedido": 0,
+      "texto": "cartulina verde",
+      "slots": {
+       "tipo": null,
+       "marca": null,
+       "color": null
+      },
+      "candidatos": [
+       {
+        "producto_id": 1
+       },
+       {
+        "producto_id": 2
+       }
+      ],
+      "accion": "listar",
+      "opciones": [
+       1,
+       2
+      ],
+      "ids_inventados": []
+     }
+    ],
+    "llamadas_llm": 2,
+    "latencia_s": 1.0,
+    "termina": false,
+    "busquedas": [
+     {
+      "pedido": 0,
+      "texto": "cartulina verde",
+      "ids": [
+       1,
+       2
+      ]
+     }
+    ],
+    "uso": {
+     "entrada": 200,
+     "salida": 10,
+     "sin_uso": 0
+    },
+    "avisos": [],
+    "estado": {
+     "pedidos": [
+      {
+       "pedido": 0,
+       "texto": "cartulina verde",
+       "slots": {
+        "tipo": null,
+        "marca": null,
+        "color": null
+       },
+       "candidatos": [
+        1,
+        2
+       ],
+       "le_dijiste": "Tengo estas opciones:\n1. CARTULINA VERDE OSCURO\n2. CARTULINA VERDE PASTEL\n¿Cuál querés?",
+       "preguntadas": [],
+       "espera": false,
+       "cerrado": false
+      }
+     ],
+     "llamadas": {
+      "interpretar": 1,
+      "filtrar": 1,
+      "facetas": 0
+     }
+    }
+   },
+   "llamadas": [
+    {
+     "dependencia": "interpretar_",
+     "args": [
+      "cartulina verde"
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    },
+    {
+     "dependencia": "buscar_",
+     "args": [
+      {
+       "texto": "cartulina verde"
+      }
+     ],
+     "kwargs": {
+      "k": 10
+     }
+    },
+    {
+     "dependencia": "filtrar_",
+     "args": [
+      "cartulina verde",
+      [
+       {
+        "producto_id": 1,
+        "nombre": "CARTULINA VERDE OSCURO"
+       },
+       {
+        "producto_id": 2,
+        "nombre": "CARTULINA VERDE PASTEL"
+       }
+      ]
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    }
+   ]
+  },
+  {
+   "mensaje": "la pastel",
+   "respuesta": {
+    "texto": "Tengo CARTULINA VERDE PASTEL, disponible.",
+    "acciones": [
+     {
+      "pedido": 0,
+      "texto": "cartulina verde / la pastel",
+      "slots": {
+       "tipo": null,
+       "marca": null,
+       "color": null
+      },
+      "candidatos": [
+       {
+        "producto_id": 2
+       }
+      ],
+      "accion": "responder",
+      "producto_id": 2,
+      "disponible": true,
+      "stock": 10.0,
+      "id_inventado": false,
+      "disponible_falso": false
+     }
+    ],
+    "llamadas_llm": 2,
+    "latencia_s": 1.0,
+    "termina": true,
+    "busquedas": [],
+    "uso": {
+     "entrada": 200,
+     "salida": 10,
+     "sin_uso": 0
+    },
+    "avisos": [],
+    "estado": {
+     "pedidos": [
+      {
+       "pedido": 0,
+       "texto": "cartulina verde / la pastel",
+       "slots": {
+        "tipo": null,
+        "marca": null,
+        "color": null
+       },
+       "candidatos": [
+        2
+       ],
+       "le_dijiste": "Tengo estas opciones:\n1. CARTULINA VERDE OSCURO\n2. CARTULINA VERDE PASTEL\n¿Cuál querés?",
+       "preguntadas": [],
+       "espera": false,
+       "cerrado": true
+      }
+     ],
+     "llamadas": {
+      "interpretar": 1,
+      "filtrar": 1,
+      "facetas": 0
+     }
+    }
+   },
+   "llamadas": [
+    {
+     "dependencia": "interpretar_",
+     "args": [
+      "la pastel"
+     ],
+     "kwargs": {
+      "abiertos": [
+       {
+        "texto": "cartulina verde",
+        "le_dijiste": "Tengo estas opciones:\n1. CARTULINA VERDE OSCURO\n2. CARTULINA VERDE PASTEL\n¿Cuál querés?"
+       }
+      ],
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    },
+    {
+     "dependencia": "filtrar_",
+     "args": [
+      "cartulina verde / la pastel",
+      [
+       {
+        "producto_id": 1,
+        "nombre": "CARTULINA VERDE OSCURO"
+       },
+       {
+        "producto_id": 2,
+        "nombre": "CARTULINA VERDE PASTEL"
+       }
+      ]
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    },
+    {
+     "dependencia": "stock_",
+     "args": [
+      [
+       2
+      ]
+     ],
+     "kwargs": {}
+    }
+   ]
+  }
+ ],
+ "no_queda_ninguno_busca_de_nuevo": [
+  {
+   "mensaje": "cartulina verde",
+   "respuesta": {
+    "texto": "Tengo estas opciones:\n1. CARTULINA VERDE OSCURO\n2. CARTULINA VERDE PASTEL\n¿Cuál querés?",
+    "acciones": [
+     {
+      "pedido": 0,
+      "texto": "cartulina verde",
+      "slots": {
+       "tipo": null,
+       "marca": null,
+       "color": null
+      },
+      "candidatos": [
+       {
+        "producto_id": 1
+       },
+       {
+        "producto_id": 2
+       }
+      ],
+      "accion": "listar",
+      "opciones": [
+       1,
+       2
+      ],
+      "ids_inventados": []
+     }
+    ],
+    "llamadas_llm": 2,
+    "latencia_s": 1.0,
+    "termina": false,
+    "busquedas": [
+     {
+      "pedido": 0,
+      "texto": "cartulina verde",
+      "ids": [
+       1,
+       2
+      ]
+     }
+    ],
+    "uso": {
+     "entrada": 200,
+     "salida": 10,
+     "sin_uso": 0
+    },
+    "avisos": [],
+    "estado": {
+     "pedidos": [
+      {
+       "pedido": 0,
+       "texto": "cartulina verde",
+       "slots": {
+        "tipo": null,
+        "marca": null,
+        "color": null
+       },
+       "candidatos": [
+        1,
+        2
+       ],
+       "le_dijiste": "Tengo estas opciones:\n1. CARTULINA VERDE OSCURO\n2. CARTULINA VERDE PASTEL\n¿Cuál querés?",
+       "preguntadas": [],
+       "espera": false,
+       "cerrado": false
+      }
+     ],
+     "llamadas": {
+      "interpretar": 1,
+      "filtrar": 1,
+      "facetas": 0
+     }
+    }
+   },
+   "llamadas": [
+    {
+     "dependencia": "interpretar_",
+     "args": [
+      "cartulina verde"
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    },
+    {
+     "dependencia": "buscar_",
+     "args": [
+      {
+       "texto": "cartulina verde"
+      }
+     ],
+     "kwargs": {
+      "k": 10
+     }
+    },
+    {
+     "dependencia": "filtrar_",
+     "args": [
+      "cartulina verde",
+      [
+       {
+        "producto_id": 1,
+        "nombre": "CARTULINA VERDE OSCURO"
+       },
+       {
+        "producto_id": 2,
+        "nombre": "CARTULINA VERDE PASTEL"
+       }
+      ]
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    }
+   ]
+  },
+  {
+   "mensaje": "x",
+   "respuesta": {
+    "texto": "No tenemos cartulina verde.",
+    "acciones": [
+     {
+      "pedido": 0,
+      "texto": "cartulina verde / oscuro pastel",
+      "slots": {
+       "tipo": null,
+       "marca": null,
+       "color": null
+      },
+      "candidatos": [],
+      "accion": "no_tenemos"
+     }
+    ],
+    "llamadas_llm": 3,
+    "latencia_s": 1.5,
+    "termina": true,
+    "busquedas": [
+     {
+      "pedido": 0,
+      "texto": "cartulina verde / oscuro pastel",
+      "ids": [
+       1,
+       2
+      ]
+     }
+    ],
+    "uso": {
+     "entrada": 300,
+     "salida": 15,
+     "sin_uso": 0
+    },
+    "avisos": [
+     "pedido 0: no encaja ninguno de los guardados, búsqueda nueva"
+    ],
+    "estado": {
+     "pedidos": [
+      {
+       "pedido": 0,
+       "texto": "cartulina verde / oscuro pastel",
+       "slots": {
+        "tipo": null,
+        "marca": null,
+        "color": null
+       },
+       "candidatos": [],
+       "le_dijiste": "Tengo estas opciones:\n1. CARTULINA VERDE OSCURO\n2. CARTULINA VERDE PASTEL\n¿Cuál querés?",
+       "preguntadas": [],
+       "espera": false,
+       "cerrado": true
+      }
+     ],
+     "llamadas": {
+      "interpretar": 1,
+      "filtrar": 2,
+      "facetas": 0
+     }
+    }
+   },
+   "llamadas": [
+    {
+     "dependencia": "interpretar_",
+     "args": [
+      "x"
+     ],
+     "kwargs": {
+      "abiertos": [
+       {
+        "texto": "cartulina verde",
+        "le_dijiste": "Tengo estas opciones:\n1. CARTULINA VERDE OSCURO\n2. CARTULINA VERDE PASTEL\n¿Cuál querés?"
+       }
+      ],
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    },
+    {
+     "dependencia": "filtrar_",
+     "args": [
+      "cartulina verde / oscuro pastel",
+      [
+       {
+        "producto_id": 1,
+        "nombre": "CARTULINA VERDE OSCURO"
+       },
+       {
+        "producto_id": 2,
+        "nombre": "CARTULINA VERDE PASTEL"
+       }
+      ]
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    },
+    {
+     "dependencia": "buscar_",
+     "args": [
+      {
+       "texto": "cartulina verde / oscuro pastel"
+      }
+     ],
+     "kwargs": {
+      "k": 10
+     }
+    },
+    {
+     "dependencia": "filtrar_",
+     "args": [
+      "cartulina verde / oscuro pastel",
+      [
+       {
+        "producto_id": 1,
+        "nombre": "CARTULINA VERDE OSCURO"
+       },
+       {
+        "producto_id": 2,
+        "nombre": "CARTULINA VERDE PASTEL"
+       }
+      ]
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    }
+   ]
+  }
+ ],
+ "pregunta_que_no_achica": [
+  {
+   "mensaje": "cuaderno",
+   "respuesta": {
+    "texto": "¿Qué color buscás? Tengo rojo, azul, verde.",
+    "acciones": [
+     {
+      "pedido": 0,
+      "texto": "cuaderno",
+      "slots": {
+       "tipo": null,
+       "marca": null,
+       "color": null
+      },
+      "candidatos": [
+       {
+        "producto_id": 3
+       },
+       {
+        "producto_id": 4
+       },
+       {
+        "producto_id": 5
+       },
+       {
+        "producto_id": 6
+       },
+       {
+        "producto_id": 7
+       },
+       {
+        "producto_id": 8
+       }
+      ],
+      "accion": "preguntar",
+      "faceta": "color",
+      "valores": [
+       "rojo",
+       "azul",
+       "verde"
+      ],
+      "separacion": 2.0
+     }
+    ],
+    "llamadas_llm": 3,
+    "latencia_s": 1.5,
+    "termina": false,
+    "busquedas": [
+     {
+      "pedido": 0,
+      "texto": "cuaderno",
+      "ids": [
+       3,
+       4,
+       5,
+       6,
+       7,
+       8
+      ]
+     }
+    ],
+    "uso": {
+     "entrada": 300,
+     "salida": 15,
+     "sin_uso": 0
+    },
+    "avisos": [],
+    "estado": {
+     "pedidos": [
+      {
+       "pedido": 0,
+       "texto": "cuaderno",
+       "slots": {
+        "tipo": null,
+        "marca": null,
+        "color": null
+       },
+       "candidatos": [
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+       ],
+       "le_dijiste": "¿Qué color buscás? Tengo rojo, azul, verde.",
+       "preguntadas": [
+        "color"
+       ],
+       "espera": false,
+       "cerrado": false
+      }
+     ],
+     "llamadas": {
+      "interpretar": 1,
+      "filtrar": 1,
+      "facetas": 1
+     }
+    }
+   },
+   "llamadas": [
+    {
+     "dependencia": "interpretar_",
+     "args": [
+      "cuaderno"
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    },
+    {
+     "dependencia": "buscar_",
+     "args": [
+      {
+       "texto": "cuaderno"
+      }
+     ],
+     "kwargs": {
+      "k": 10
+     }
+    },
+    {
+     "dependencia": "filtrar_",
+     "args": [
+      "cuaderno",
+      [
+       {
+        "producto_id": 3,
+        "nombre": "CUADERNO ROJO A4"
+       },
+       {
+        "producto_id": 4,
+        "nombre": "CUADERNO AZUL A4"
+       },
+       {
+        "producto_id": 5,
+        "nombre": "CUADERNO VERDE A4"
+       },
+       {
+        "producto_id": 6,
+        "nombre": "CUADERNO ROJO A5"
+       },
+       {
+        "producto_id": 7,
+        "nombre": "CUADERNO AZUL A5"
+       },
+       {
+        "producto_id": 8,
+        "nombre": "CUADERNO VERDE A5"
+       }
+      ]
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    },
+    {
+     "dependencia": "productos_",
+     "args": [
+      [
+       3,
+       4,
+       5,
+       6,
+       7,
+       8
+      ]
+     ],
+     "kwargs": {}
+    },
+    {
+     "dependencia": "facetas_",
+     "args": [
+      [
+       {
+        "producto_id": 3,
+        "nombre": "CUADERNO ROJO A4"
+       },
+       {
+        "producto_id": 4,
+        "nombre": "CUADERNO AZUL A4"
+       },
+       {
+        "producto_id": 5,
+        "nombre": "CUADERNO VERDE A4"
+       },
+       {
+        "producto_id": 6,
+        "nombre": "CUADERNO ROJO A5"
+       },
+       {
+        "producto_id": 7,
+        "nombre": "CUADERNO AZUL A5"
+       },
+       {
+        "producto_id": 8,
+        "nombre": "CUADERNO VERDE A5"
+       }
+      ]
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    }
+   ]
+  },
+  {
+   "mensaje": "nomás",
+   "respuesta": {
+    "texto": "¿Qué medida buscás? Tengo a4, a5.",
+    "acciones": [
+     {
+      "pedido": 0,
+      "texto": "cuaderno / nomás",
+      "slots": {
+       "tipo": null,
+       "marca": null,
+       "color": null
+      },
+      "candidatos": [
+       {
+        "producto_id": 3
+       },
+       {
+        "producto_id": 4
+       },
+       {
+        "producto_id": 5
+       },
+       {
+        "producto_id": 6
+       },
+       {
+        "producto_id": 7
+       },
+       {
+        "producto_id": 8
+       }
+      ],
+      "accion": "preguntar",
+      "faceta": "medida",
+      "valores": [
+       "a4",
+       "a5"
+      ],
+      "separacion": 3.0
+     }
+    ],
+    "llamadas_llm": 3,
+    "latencia_s": 1.5,
+    "termina": false,
+    "busquedas": [],
+    "uso": {
+     "entrada": 300,
+     "salida": 15,
+     "sin_uso": 0
+    },
+    "avisos": [],
+    "estado": {
+     "pedidos": [
+      {
+       "pedido": 0,
+       "texto": "cuaderno / nomás",
+       "slots": {
+        "tipo": null,
+        "marca": null,
+        "color": null
+       },
+       "candidatos": [
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+       ],
+       "le_dijiste": "¿Qué medida buscás? Tengo a4, a5.",
+       "preguntadas": [
+        "color",
+        "medida"
+       ],
+       "espera": false,
+       "cerrado": false
+      }
+     ],
+     "llamadas": {
+      "interpretar": 1,
+      "filtrar": 1,
+      "facetas": 1
+     }
+    }
+   },
+   "llamadas": [
+    {
+     "dependencia": "interpretar_",
+     "args": [
+      "nomás"
+     ],
+     "kwargs": {
+      "abiertos": [
+       {
+        "texto": "cuaderno",
+        "le_dijiste": "¿Qué color buscás? Tengo rojo, azul, verde."
+       }
+      ],
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    },
+    {
+     "dependencia": "filtrar_",
+     "args": [
+      "cuaderno / nomás",
+      [
+       {
+        "producto_id": 3,
+        "nombre": "CUADERNO ROJO A4"
+       },
+       {
+        "producto_id": 4,
+        "nombre": "CUADERNO AZUL A4"
+       },
+       {
+        "producto_id": 5,
+        "nombre": "CUADERNO VERDE A4"
+       },
+       {
+        "producto_id": 6,
+        "nombre": "CUADERNO ROJO A5"
+       },
+       {
+        "producto_id": 7,
+        "nombre": "CUADERNO AZUL A5"
+       },
+       {
+        "producto_id": 8,
+        "nombre": "CUADERNO VERDE A5"
+       }
+      ]
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    },
+    {
+     "dependencia": "productos_",
+     "args": [
+      [
+       3,
+       4,
+       5,
+       6,
+       7,
+       8
+      ]
+     ],
+     "kwargs": {}
+    },
+    {
+     "dependencia": "facetas_",
+     "args": [
+      [
+       {
+        "producto_id": 3,
+        "nombre": "CUADERNO ROJO A4"
+       },
+       {
+        "producto_id": 4,
+        "nombre": "CUADERNO AZUL A4"
+       },
+       {
+        "producto_id": 5,
+        "nombre": "CUADERNO VERDE A4"
+       },
+       {
+        "producto_id": 6,
+        "nombre": "CUADERNO ROJO A5"
+       },
+       {
+        "producto_id": 7,
+        "nombre": "CUADERNO AZUL A5"
+       },
+       {
+        "producto_id": 8,
+        "nombre": "CUADERNO VERDE A5"
+       }
+      ]
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    }
+   ]
+  },
+  {
+   "mensaje": "ni idea",
+   "respuesta": {
+    "texto": "Tengo estas opciones:\n1. CUADERNO ROJO A4\n2. CUADERNO AZUL A4\n3. CUADERNO VERDE A4\n4. CUADERNO ROJO A5\n¿Cuál querés?",
+    "acciones": [
+     {
+      "pedido": 0,
+      "texto": "cuaderno / nomás / ni idea",
+      "slots": {
+       "tipo": null,
+       "marca": null,
+       "color": null
+      },
+      "candidatos": [
+       {
+        "producto_id": 3
+       },
+       {
+        "producto_id": 4
+       },
+       {
+        "producto_id": 5
+       },
+       {
+        "producto_id": 6
+       },
+       {
+        "producto_id": 7
+       },
+       {
+        "producto_id": 8
+       }
+      ],
+      "accion": "listar",
+      "opciones": [
+       3,
+       4,
+       5,
+       6
+      ],
+      "ids_inventados": []
+     }
+    ],
+    "llamadas_llm": 3,
+    "latencia_s": 1.5,
+    "termina": false,
+    "busquedas": [],
+    "uso": {
+     "entrada": 300,
+     "salida": 15,
+     "sin_uso": 0
+    },
+    "avisos": [
+     "pedido 0: ninguna faceta nueva separa, se listan los 4 primeros"
+    ],
+    "estado": {
+     "pedidos": [
+      {
+       "pedido": 0,
+       "texto": "cuaderno / nomás / ni idea",
+       "slots": {
+        "tipo": null,
+        "marca": null,
+        "color": null
+       },
+       "candidatos": [
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+       ],
+       "le_dijiste": "Tengo estas opciones:\n1. CUADERNO ROJO A4\n2. CUADERNO AZUL A4\n3. CUADERNO VERDE A4\n4. CUADERNO ROJO A5\n¿Cuál querés?",
+       "preguntadas": [
+        "color",
+        "medida"
+       ],
+       "espera": false,
+       "cerrado": false
+      }
+     ],
+     "llamadas": {
+      "interpretar": 1,
+      "filtrar": 1,
+      "facetas": 1
+     }
+    }
+   },
+   "llamadas": [
+    {
+     "dependencia": "interpretar_",
+     "args": [
+      "ni idea"
+     ],
+     "kwargs": {
+      "abiertos": [
+       {
+        "texto": "cuaderno / nomás",
+        "le_dijiste": "¿Qué medida buscás? Tengo a4, a5."
+       }
+      ],
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    },
+    {
+     "dependencia": "filtrar_",
+     "args": [
+      "cuaderno / nomás / ni idea",
+      [
+       {
+        "producto_id": 3,
+        "nombre": "CUADERNO ROJO A4"
+       },
+       {
+        "producto_id": 4,
+        "nombre": "CUADERNO AZUL A4"
+       },
+       {
+        "producto_id": 5,
+        "nombre": "CUADERNO VERDE A4"
+       },
+       {
+        "producto_id": 6,
+        "nombre": "CUADERNO ROJO A5"
+       },
+       {
+        "producto_id": 7,
+        "nombre": "CUADERNO AZUL A5"
+       },
+       {
+        "producto_id": 8,
+        "nombre": "CUADERNO VERDE A5"
+       }
+      ]
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    },
+    {
+     "dependencia": "productos_",
+     "args": [
+      [
+       3,
+       4,
+       5,
+       6,
+       7,
+       8
+      ]
+     ],
+     "kwargs": {}
+    },
+    {
+     "dependencia": "facetas_",
+     "args": [
+      [
+       {
+        "producto_id": 3,
+        "nombre": "CUADERNO ROJO A4"
+       },
+       {
+        "producto_id": 4,
+        "nombre": "CUADERNO AZUL A4"
+       },
+       {
+        "producto_id": 5,
+        "nombre": "CUADERNO VERDE A4"
+       },
+       {
+        "producto_id": 6,
+        "nombre": "CUADERNO ROJO A5"
+       },
+       {
+        "producto_id": 7,
+        "nombre": "CUADERNO AZUL A5"
+       },
+       {
+        "producto_id": 8,
+        "nombre": "CUADERNO VERDE A5"
+       }
+      ]
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    }
+   ]
+  }
+ ],
+ "la_respuesta_achica": [
+  {
+   "mensaje": "cuaderno",
+   "respuesta": {
+    "texto": "¿Qué color buscás? Tengo rojo, azul, verde.",
+    "acciones": [
+     {
+      "pedido": 0,
+      "texto": "cuaderno",
+      "slots": {
+       "tipo": null,
+       "marca": null,
+       "color": null
+      },
+      "candidatos": [
+       {
+        "producto_id": 3
+       },
+       {
+        "producto_id": 4
+       },
+       {
+        "producto_id": 5
+       },
+       {
+        "producto_id": 6
+       },
+       {
+        "producto_id": 7
+       },
+       {
+        "producto_id": 8
+       }
+      ],
+      "accion": "preguntar",
+      "faceta": "color",
+      "valores": [
+       "rojo",
+       "azul",
+       "verde"
+      ],
+      "separacion": 2.0
+     }
+    ],
+    "llamadas_llm": 3,
+    "latencia_s": 1.5,
+    "termina": false,
+    "busquedas": [
+     {
+      "pedido": 0,
+      "texto": "cuaderno",
+      "ids": [
+       3,
+       4,
+       5,
+       6,
+       7,
+       8
+      ]
+     }
+    ],
+    "uso": {
+     "entrada": 300,
+     "salida": 15,
+     "sin_uso": 0
+    },
+    "avisos": [],
+    "estado": {
+     "pedidos": [
+      {
+       "pedido": 0,
+       "texto": "cuaderno",
+       "slots": {
+        "tipo": null,
+        "marca": null,
+        "color": null
+       },
+       "candidatos": [
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+       ],
+       "le_dijiste": "¿Qué color buscás? Tengo rojo, azul, verde.",
+       "preguntadas": [
+        "color"
+       ],
+       "espera": false,
+       "cerrado": false
+      }
+     ],
+     "llamadas": {
+      "interpretar": 1,
+      "filtrar": 1,
+      "facetas": 1
+     }
+    }
+   },
+   "llamadas": [
+    {
+     "dependencia": "interpretar_",
+     "args": [
+      "cuaderno"
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    },
+    {
+     "dependencia": "buscar_",
+     "args": [
+      {
+       "texto": "cuaderno"
+      }
+     ],
+     "kwargs": {
+      "k": 10
+     }
+    },
+    {
+     "dependencia": "filtrar_",
+     "args": [
+      "cuaderno",
+      [
+       {
+        "producto_id": 3,
+        "nombre": "CUADERNO ROJO A4"
+       },
+       {
+        "producto_id": 4,
+        "nombre": "CUADERNO AZUL A4"
+       },
+       {
+        "producto_id": 5,
+        "nombre": "CUADERNO VERDE A4"
+       },
+       {
+        "producto_id": 6,
+        "nombre": "CUADERNO ROJO A5"
+       },
+       {
+        "producto_id": 7,
+        "nombre": "CUADERNO AZUL A5"
+       },
+       {
+        "producto_id": 8,
+        "nombre": "CUADERNO VERDE A5"
+       }
+      ]
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    },
+    {
+     "dependencia": "productos_",
+     "args": [
+      [
+       3,
+       4,
+       5,
+       6,
+       7,
+       8
+      ]
+     ],
+     "kwargs": {}
+    },
+    {
+     "dependencia": "facetas_",
+     "args": [
+      [
+       {
+        "producto_id": 3,
+        "nombre": "CUADERNO ROJO A4"
+       },
+       {
+        "producto_id": 4,
+        "nombre": "CUADERNO AZUL A4"
+       },
+       {
+        "producto_id": 5,
+        "nombre": "CUADERNO VERDE A4"
+       },
+       {
+        "producto_id": 6,
+        "nombre": "CUADERNO ROJO A5"
+       },
+       {
+        "producto_id": 7,
+        "nombre": "CUADERNO AZUL A5"
+       },
+       {
+        "producto_id": 8,
+        "nombre": "CUADERNO VERDE A5"
+       }
+      ]
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    }
+   ]
+  },
+  {
+   "mensaje": "rojo",
+   "respuesta": {
+    "texto": "Tengo estas opciones:\n1. CUADERNO ROJO A4\n2. CUADERNO ROJO A5\n¿Cuál querés?",
+    "acciones": [
+     {
+      "pedido": 0,
+      "texto": "cuaderno / rojo",
+      "slots": {
+       "tipo": null,
+       "marca": null,
+       "color": null
+      },
+      "candidatos": [
+       {
+        "producto_id": 3
+       },
+       {
+        "producto_id": 6
+       }
+      ],
+      "accion": "listar",
+      "opciones": [
+       3,
+       6
+      ],
+      "ids_inventados": []
+     }
+    ],
+    "llamadas_llm": 2,
+    "latencia_s": 1.0,
+    "termina": false,
+    "busquedas": [],
+    "uso": {
+     "entrada": 200,
+     "salida": 10,
+     "sin_uso": 0
+    },
+    "avisos": [],
+    "estado": {
+     "pedidos": [
+      {
+       "pedido": 0,
+       "texto": "cuaderno / rojo",
+       "slots": {
+        "tipo": null,
+        "marca": null,
+        "color": null
+       },
+       "candidatos": [
+        3,
+        6
+       ],
+       "le_dijiste": "Tengo estas opciones:\n1. CUADERNO ROJO A4\n2. CUADERNO ROJO A5\n¿Cuál querés?",
+       "preguntadas": [
+        "color"
+       ],
+       "espera": false,
+       "cerrado": false
+      }
+     ],
+     "llamadas": {
+      "interpretar": 1,
+      "filtrar": 1,
+      "facetas": 0
+     }
+    }
+   },
+   "llamadas": [
+    {
+     "dependencia": "interpretar_",
+     "args": [
+      "rojo"
+     ],
+     "kwargs": {
+      "abiertos": [
+       {
+        "texto": "cuaderno",
+        "le_dijiste": "¿Qué color buscás? Tengo rojo, azul, verde."
+       }
+      ],
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    },
+    {
+     "dependencia": "filtrar_",
+     "args": [
+      "cuaderno / rojo",
+      [
+       {
+        "producto_id": 3,
+        "nombre": "CUADERNO ROJO A4"
+       },
+       {
+        "producto_id": 4,
+        "nombre": "CUADERNO AZUL A4"
+       },
+       {
+        "producto_id": 5,
+        "nombre": "CUADERNO VERDE A4"
+       },
+       {
+        "producto_id": 6,
+        "nombre": "CUADERNO ROJO A5"
+       },
+       {
+        "producto_id": 7,
+        "nombre": "CUADERNO AZUL A5"
+       },
+       {
+        "producto_id": 8,
+        "nombre": "CUADERNO VERDE A5"
+       }
+      ]
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    }
+   ]
+  },
+  {
+   "mensaje": "a5",
+   "respuesta": {
+    "texto": "Tengo CUADERNO ROJO A5, disponible.",
+    "acciones": [
+     {
+      "pedido": 0,
+      "texto": "cuaderno / rojo / a5",
+      "slots": {
+       "tipo": null,
+       "marca": null,
+       "color": null
+      },
+      "candidatos": [
+       {
+        "producto_id": 6
+       }
+      ],
+      "accion": "responder",
+      "producto_id": 6,
+      "disponible": true,
+      "stock": 10.0,
+      "id_inventado": false,
+      "disponible_falso": false
+     }
+    ],
+    "llamadas_llm": 2,
+    "latencia_s": 1.0,
+    "termina": true,
+    "busquedas": [],
+    "uso": {
+     "entrada": 200,
+     "salida": 10,
+     "sin_uso": 0
+    },
+    "avisos": [],
+    "estado": {
+     "pedidos": [
+      {
+       "pedido": 0,
+       "texto": "cuaderno / rojo / a5",
+       "slots": {
+        "tipo": null,
+        "marca": null,
+        "color": null
+       },
+       "candidatos": [
+        6
+       ],
+       "le_dijiste": "Tengo estas opciones:\n1. CUADERNO ROJO A4\n2. CUADERNO ROJO A5\n¿Cuál querés?",
+       "preguntadas": [
+        "color"
+       ],
+       "espera": false,
+       "cerrado": true
+      }
+     ],
+     "llamadas": {
+      "interpretar": 1,
+      "filtrar": 1,
+      "facetas": 0
+     }
+    }
+   },
+   "llamadas": [
+    {
+     "dependencia": "interpretar_",
+     "args": [
+      "a5"
+     ],
+     "kwargs": {
+      "abiertos": [
+       {
+        "texto": "cuaderno / rojo",
+        "le_dijiste": "Tengo estas opciones:\n1. CUADERNO ROJO A4\n2. CUADERNO ROJO A5\n¿Cuál querés?"
+       }
+      ],
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    },
+    {
+     "dependencia": "filtrar_",
+     "args": [
+      "cuaderno / rojo / a5",
+      [
+       {
+        "producto_id": 3,
+        "nombre": "CUADERNO ROJO A4"
+       },
+       {
+        "producto_id": 6,
+        "nombre": "CUADERNO ROJO A5"
+       }
+      ]
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    },
+    {
+     "dependencia": "stock_",
+     "args": [
+      [
+       6
+      ]
+     ],
+     "kwargs": {}
+    }
+   ]
+  }
+ ],
+ "una_pregunta_por_mensaje": [
+  {
+   "mensaje": "m1",
+   "respuesta": {
+    "texto": "Tengo estas opciones:\n1. CARTULINA VERDE OSCURO\n2. CARTULINA VERDE PASTEL\n¿Cuál querés?\nTengo GOMA DE BORRAR, disponible.",
+    "acciones": [
+     {
+      "pedido": 0,
+      "texto": "cartulina verde",
+      "slots": {
+       "tipo": null,
+       "marca": null,
+       "color": null
+      },
+      "candidatos": [
+       {
+        "producto_id": 1
+       },
+       {
+        "producto_id": 2
+       }
+      ],
+      "accion": "listar",
+      "opciones": [
+       1,
+       2
+      ],
+      "ids_inventados": []
+     },
+     {
+      "pedido": 2,
+      "texto": "goma",
+      "slots": {
+       "tipo": null,
+       "marca": null,
+       "color": null
+      },
+      "candidatos": [
+       {
+        "producto_id": 10
+       }
+      ],
+      "accion": "responder",
+      "producto_id": 10,
+      "disponible": true,
+      "stock": 10.0,
+      "id_inventado": false,
+      "disponible_falso": false
+     }
+    ],
+    "llamadas_llm": 4,
+    "latencia_s": 2.0,
+    "termina": false,
+    "busquedas": [
+     {
+      "pedido": 0,
+      "texto": "cartulina verde",
+      "ids": [
+       1,
+       2
+      ]
+     },
+     {
+      "pedido": 1,
+      "texto": "birome",
+      "ids": [
+       9,
+       11
+      ]
+     },
+     {
+      "pedido": 2,
+      "texto": "goma",
+      "ids": [
+       10
+      ]
+     }
+    ],
+    "uso": {
+     "entrada": 400,
+     "salida": 20,
+     "sin_uso": 0
+    },
+    "avisos": [],
+    "estado": {
+     "pedidos": [
+      {
+       "pedido": 0,
+       "texto": "cartulina verde",
+       "slots": {
+        "tipo": null,
+        "marca": null,
+        "color": null
+       },
+       "candidatos": [
+        1,
+        2
+       ],
+       "le_dijiste": "Tengo estas opciones:\n1. CARTULINA VERDE OSCURO\n2. CARTULINA VERDE PASTEL\n¿Cuál querés?",
+       "preguntadas": [],
+       "espera": false,
+       "cerrado": false
+      },
+      {
+       "pedido": 1,
+       "texto": "birome",
+       "slots": {
+        "tipo": null,
+        "marca": null,
+        "color": null
+       },
+       "candidatos": [
+        9,
+        11
+       ],
+       "le_dijiste": null,
+       "preguntadas": [],
+       "espera": true,
+       "cerrado": false
+      },
+      {
+       "pedido": 2,
+       "texto": "goma",
+       "slots": {
+        "tipo": null,
+        "marca": null,
+        "color": null
+       },
+       "candidatos": [
+        10
+       ],
+       "le_dijiste": null,
+       "preguntadas": [],
+       "espera": false,
+       "cerrado": true
+      }
+     ],
+     "llamadas": {
+      "interpretar": 1,
+      "filtrar": 3,
+      "facetas": 0
+     }
+    }
+   },
+   "llamadas": [
+    {
+     "dependencia": "interpretar_",
+     "args": [
+      "m1"
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    },
+    {
+     "dependencia": "buscar_",
+     "args": [
+      {
+       "texto": "cartulina verde"
+      }
+     ],
+     "kwargs": {
+      "k": 10
+     }
+    },
+    {
+     "dependencia": "filtrar_",
+     "args": [
+      "cartulina verde",
+      [
+       {
+        "producto_id": 1,
+        "nombre": "CARTULINA VERDE OSCURO"
+       },
+       {
+        "producto_id": 2,
+        "nombre": "CARTULINA VERDE PASTEL"
+       }
+      ]
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    },
+    {
+     "dependencia": "buscar_",
+     "args": [
+      {
+       "texto": "birome"
+      }
+     ],
+     "kwargs": {
+      "k": 10
+     }
+    },
+    {
+     "dependencia": "filtrar_",
+     "args": [
+      "birome",
+      [
+       {
+        "producto_id": 9,
+        "nombre": "BIROME NEGRA"
+       },
+       {
+        "producto_id": 11,
+        "nombre": "BIROME AZUL"
+       }
+      ]
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    },
+    {
+     "dependencia": "buscar_",
+     "args": [
+      {
+       "texto": "goma"
+      }
+     ],
+     "kwargs": {
+      "k": 10
+     }
+    },
+    {
+     "dependencia": "filtrar_",
+     "args": [
+      "goma",
+      [
+       {
+        "producto_id": 10,
+        "nombre": "GOMA DE BORRAR"
+       }
+      ]
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    },
+    {
+     "dependencia": "stock_",
+     "args": [
+      [
+       10
+      ]
+     ],
+     "kwargs": {}
+    }
+   ]
+  }
+ ],
+ "el_que_espera_recibe_su_accion": [
+  {
+   "mensaje": "m1",
+   "respuesta": {
+    "texto": "Tengo estas opciones:\n1. CARTULINA VERDE OSCURO\n2. CARTULINA VERDE PASTEL\n¿Cuál querés?",
+    "acciones": [
+     {
+      "pedido": 0,
+      "texto": "cartulina verde",
+      "slots": {
+       "tipo": null,
+       "marca": null,
+       "color": null
+      },
+      "candidatos": [
+       {
+        "producto_id": 1
+       },
+       {
+        "producto_id": 2
+       }
+      ],
+      "accion": "listar",
+      "opciones": [
+       1,
+       2
+      ],
+      "ids_inventados": []
+     }
+    ],
+    "llamadas_llm": 3,
+    "latencia_s": 1.5,
+    "termina": false,
+    "busquedas": [
+     {
+      "pedido": 0,
+      "texto": "cartulina verde",
+      "ids": [
+       1,
+       2
+      ]
+     },
+     {
+      "pedido": 1,
+      "texto": "birome",
+      "ids": [
+       9,
+       11
+      ]
+     }
+    ],
+    "uso": {
+     "entrada": 300,
+     "salida": 15,
+     "sin_uso": 0
+    },
+    "avisos": [],
+    "estado": {
+     "pedidos": [
+      {
+       "pedido": 0,
+       "texto": "cartulina verde",
+       "slots": {
+        "tipo": null,
+        "marca": null,
+        "color": null
+       },
+       "candidatos": [
+        1,
+        2
+       ],
+       "le_dijiste": "Tengo estas opciones:\n1. CARTULINA VERDE OSCURO\n2. CARTULINA VERDE PASTEL\n¿Cuál querés?",
+       "preguntadas": [],
+       "espera": false,
+       "cerrado": false
+      },
+      {
+       "pedido": 1,
+       "texto": "birome",
+       "slots": {
+        "tipo": null,
+        "marca": null,
+        "color": null
+       },
+       "candidatos": [
+        9,
+        11
+       ],
+       "le_dijiste": null,
+       "preguntadas": [],
+       "espera": true,
+       "cerrado": false
+      }
+     ],
+     "llamadas": {
+      "interpretar": 1,
+      "filtrar": 2,
+      "facetas": 0
+     }
+    }
+   },
+   "llamadas": [
+    {
+     "dependencia": "interpretar_",
+     "args": [
+      "m1"
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    },
+    {
+     "dependencia": "buscar_",
+     "args": [
+      {
+       "texto": "cartulina verde"
+      }
+     ],
+     "kwargs": {
+      "k": 10
+     }
+    },
+    {
+     "dependencia": "filtrar_",
+     "args": [
+      "cartulina verde",
+      [
+       {
+        "producto_id": 1,
+        "nombre": "CARTULINA VERDE OSCURO"
+       },
+       {
+        "producto_id": 2,
+        "nombre": "CARTULINA VERDE PASTEL"
+       }
+      ]
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    },
+    {
+     "dependencia": "buscar_",
+     "args": [
+      {
+       "texto": "birome"
+      }
+     ],
+     "kwargs": {
+      "k": 10
+     }
+    },
+    {
+     "dependencia": "filtrar_",
+     "args": [
+      "birome",
+      [
+       {
+        "producto_id": 9,
+        "nombre": "BIROME NEGRA"
+       },
+       {
+        "producto_id": 11,
+        "nombre": "BIROME AZUL"
+       }
+      ]
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    }
+   ]
+  },
+  {
+   "mensaje": "la pastel",
+   "respuesta": {
+    "texto": "Tengo CARTULINA VERDE PASTEL, disponible.\nTengo estas opciones:\n1. BIROME NEGRA\n2. BIROME AZUL\n¿Cuál querés?",
+    "acciones": [
+     {
+      "pedido": 0,
+      "texto": "cartulina verde / la pastel",
+      "slots": {
+       "tipo": null,
+       "marca": null,
+       "color": null
+      },
+      "candidatos": [
+       {
+        "producto_id": 2
+       }
+      ],
+      "accion": "responder",
+      "producto_id": 2,
+      "disponible": true,
+      "stock": 10.0,
+      "id_inventado": false,
+      "disponible_falso": false
+     },
+     {
+      "pedido": 1,
+      "texto": "birome",
+      "slots": {
+       "tipo": null,
+       "marca": null,
+       "color": null
+      },
+      "candidatos": [
+       {
+        "producto_id": 9
+       },
+       {
+        "producto_id": 11
+       }
+      ],
+      "accion": "listar",
+      "opciones": [
+       9,
+       11
+      ],
+      "ids_inventados": []
+     }
+    ],
+    "llamadas_llm": 2,
+    "latencia_s": 1.0,
+    "termina": false,
+    "busquedas": [],
+    "uso": {
+     "entrada": 200,
+     "salida": 10,
+     "sin_uso": 0
+    },
+    "avisos": [],
+    "estado": {
+     "pedidos": [
+      {
+       "pedido": 0,
+       "texto": "cartulina verde / la pastel",
+       "slots": {
+        "tipo": null,
+        "marca": null,
+        "color": null
+       },
+       "candidatos": [
+        2
+       ],
+       "le_dijiste": "Tengo estas opciones:\n1. CARTULINA VERDE OSCURO\n2. CARTULINA VERDE PASTEL\n¿Cuál querés?",
+       "preguntadas": [],
+       "espera": false,
+       "cerrado": true
+      },
+      {
+       "pedido": 1,
+       "texto": "birome",
+       "slots": {
+        "tipo": null,
+        "marca": null,
+        "color": null
+       },
+       "candidatos": [
+        9,
+        11
+       ],
+       "le_dijiste": "Tengo estas opciones:\n1. BIROME NEGRA\n2. BIROME AZUL\n¿Cuál querés?",
+       "preguntadas": [],
+       "espera": false,
+       "cerrado": false
+      }
+     ],
+     "llamadas": {
+      "interpretar": 1,
+      "filtrar": 1,
+      "facetas": 0
+     }
+    }
+   },
+   "llamadas": [
+    {
+     "dependencia": "interpretar_",
+     "args": [
+      "la pastel"
+     ],
+     "kwargs": {
+      "abiertos": [
+       {
+        "texto": "cartulina verde",
+        "le_dijiste": "Tengo estas opciones:\n1. CARTULINA VERDE OSCURO\n2. CARTULINA VERDE PASTEL\n¿Cuál querés?"
+       },
+       {
+        "texto": "birome",
+        "le_dijiste": null
+       }
+      ],
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    },
+    {
+     "dependencia": "filtrar_",
+     "args": [
+      "cartulina verde / la pastel",
+      [
+       {
+        "producto_id": 1,
+        "nombre": "CARTULINA VERDE OSCURO"
+       },
+       {
+        "producto_id": 2,
+        "nombre": "CARTULINA VERDE PASTEL"
+       }
+      ]
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    },
+    {
+     "dependencia": "stock_",
+     "args": [
+      [
+       2
+      ]
+     ],
+     "kwargs": {}
+    }
+   ]
+  }
+ ],
+ "el_que_cambio_y_espera": [
+  {
+   "mensaje": "m1",
+   "respuesta": {
+    "texto": "Tengo estas opciones:\n1. CARTULINA VERDE OSCURO\n2. CARTULINA VERDE PASTEL\n¿Cuál querés?",
+    "acciones": [
+     {
+      "pedido": 0,
+      "texto": "cartulina verde",
+      "slots": {
+       "tipo": null,
+       "marca": null,
+       "color": null
+      },
+      "candidatos": [
+       {
+        "producto_id": 1
+       },
+       {
+        "producto_id": 2
+       }
+      ],
+      "accion": "listar",
+      "opciones": [
+       1,
+       2
+      ],
+      "ids_inventados": []
+     }
+    ],
+    "llamadas_llm": 3,
+    "latencia_s": 1.5,
+    "termina": false,
+    "busquedas": [
+     {
+      "pedido": 0,
+      "texto": "cartulina verde",
+      "ids": [
+       1,
+       2
+      ]
+     },
+     {
+      "pedido": 1,
+      "texto": "cuaderno",
+      "ids": [
+       3,
+       4,
+       5,
+       6,
+       7,
+       8
+      ]
+     }
+    ],
+    "uso": {
+     "entrada": 300,
+     "salida": 15,
+     "sin_uso": 0
+    },
+    "avisos": [],
+    "estado": {
+     "pedidos": [
+      {
+       "pedido": 0,
+       "texto": "cartulina verde",
+       "slots": {
+        "tipo": null,
+        "marca": null,
+        "color": null
+       },
+       "candidatos": [
+        1,
+        2
+       ],
+       "le_dijiste": "Tengo estas opciones:\n1. CARTULINA VERDE OSCURO\n2. CARTULINA VERDE PASTEL\n¿Cuál querés?",
+       "preguntadas": [],
+       "espera": false,
+       "cerrado": false
+      },
+      {
+       "pedido": 1,
+       "texto": "cuaderno",
+       "slots": {
+        "tipo": null,
+        "marca": null,
+        "color": null
+       },
+       "candidatos": [
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+       ],
+       "le_dijiste": null,
+       "preguntadas": [],
+       "espera": true,
+       "cerrado": false
+      }
+     ],
+     "llamadas": {
+      "interpretar": 1,
+      "filtrar": 2,
+      "facetas": 0
+     }
+    }
+   },
+   "llamadas": [
+    {
+     "dependencia": "interpretar_",
+     "args": [
+      "m1"
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    },
+    {
+     "dependencia": "buscar_",
+     "args": [
+      {
+       "texto": "cartulina verde"
+      }
+     ],
+     "kwargs": {
+      "k": 10
+     }
+    },
+    {
+     "dependencia": "filtrar_",
+     "args": [
+      "cartulina verde",
+      [
+       {
+        "producto_id": 1,
+        "nombre": "CARTULINA VERDE OSCURO"
+       },
+       {
+        "producto_id": 2,
+        "nombre": "CARTULINA VERDE PASTEL"
+       }
+      ]
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    },
+    {
+     "dependencia": "buscar_",
+     "args": [
+      {
+       "texto": "cuaderno"
+      }
+     ],
+     "kwargs": {
+      "k": 10
+     }
+    },
+    {
+     "dependencia": "filtrar_",
+     "args": [
+      "cuaderno",
+      [
+       {
+        "producto_id": 3,
+        "nombre": "CUADERNO ROJO A4"
+       },
+       {
+        "producto_id": 4,
+        "nombre": "CUADERNO AZUL A4"
+       },
+       {
+        "producto_id": 5,
+        "nombre": "CUADERNO VERDE A4"
+       },
+       {
+        "producto_id": 6,
+        "nombre": "CUADERNO ROJO A5"
+       },
+       {
+        "producto_id": 7,
+        "nombre": "CUADERNO AZUL A5"
+       },
+       {
+        "producto_id": 8,
+        "nombre": "CUADERNO VERDE A5"
+       }
+      ]
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    }
+   ]
+  },
+  {
+   "mensaje": "m2",
+   "respuesta": {
+    "texto": "Tengo estas opciones:\n1. CARTULINA VERDE OSCURO\n2. CARTULINA VERDE PASTEL\n¿Cuál querés?",
+    "acciones": [
+     {
+      "pedido": 0,
+      "texto": "cartulina verde / cartulina",
+      "slots": {
+       "tipo": null,
+       "marca": null,
+       "color": null
+      },
+      "candidatos": [
+       {
+        "producto_id": 1
+       },
+       {
+        "producto_id": 2
+       }
+      ],
+      "accion": "listar",
+      "opciones": [
+       1,
+       2
+      ],
+      "ids_inventados": []
+     }
+    ],
+    "llamadas_llm": 3,
+    "latencia_s": 1.5,
+    "termina": false,
+    "busquedas": [],
+    "uso": {
+     "entrada": 300,
+     "salida": 15,
+     "sin_uso": 0
+    },
+    "avisos": [],
+    "estado": {
+     "pedidos": [
+      {
+       "pedido": 0,
+       "texto": "cartulina verde / cartulina",
+       "slots": {
+        "tipo": null,
+        "marca": null,
+        "color": null
+       },
+       "candidatos": [
+        1,
+        2
+       ],
+       "le_dijiste": "Tengo estas opciones:\n1. CARTULINA VERDE OSCURO\n2. CARTULINA VERDE PASTEL\n¿Cuál querés?",
+       "preguntadas": [],
+       "espera": false,
+       "cerrado": false
+      },
+      {
+       "pedido": 1,
+       "texto": "cuaderno / cuaderno",
+       "slots": {
+        "tipo": null,
+        "marca": null,
+        "color": null
+       },
+       "candidatos": [
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+       ],
+       "le_dijiste": null,
+       "preguntadas": [],
+       "espera": true,
+       "cerrado": false
+      }
+     ],
+     "llamadas": {
+      "interpretar": 1,
+      "filtrar": 2,
+      "facetas": 0
+     }
+    }
+   },
+   "llamadas": [
+    {
+     "dependencia": "interpretar_",
+     "args": [
+      "m2"
+     ],
+     "kwargs": {
+      "abiertos": [
+       {
+        "texto": "cartulina verde",
+        "le_dijiste": "Tengo estas opciones:\n1. CARTULINA VERDE OSCURO\n2. CARTULINA VERDE PASTEL\n¿Cuál querés?"
+       },
+       {
+        "texto": "cuaderno",
+        "le_dijiste": null
+       }
+      ],
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    },
+    {
+     "dependencia": "filtrar_",
+     "args": [
+      "cartulina verde / cartulina",
+      [
+       {
+        "producto_id": 1,
+        "nombre": "CARTULINA VERDE OSCURO"
+       },
+       {
+        "producto_id": 2,
+        "nombre": "CARTULINA VERDE PASTEL"
+       }
+      ]
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    },
+    {
+     "dependencia": "filtrar_",
+     "args": [
+      "cuaderno / cuaderno",
+      [
+       {
+        "producto_id": 3,
+        "nombre": "CUADERNO ROJO A4"
+       },
+       {
+        "producto_id": 4,
+        "nombre": "CUADERNO AZUL A4"
+       },
+       {
+        "producto_id": 5,
+        "nombre": "CUADERNO VERDE A4"
+       },
+       {
+        "producto_id": 6,
+        "nombre": "CUADERNO ROJO A5"
+       },
+       {
+        "producto_id": 7,
+        "nombre": "CUADERNO AZUL A5"
+       },
+       {
+        "producto_id": 8,
+        "nombre": "CUADERNO VERDE A5"
+       }
+      ]
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    }
+   ]
+  },
+  {
+   "mensaje": "m3",
+   "respuesta": {
+    "texto": "Tengo CARTULINA VERDE PASTEL, disponible.\n¿Qué color buscás? Tengo rojo, azul, verde.",
+    "acciones": [
+     {
+      "pedido": 0,
+      "texto": "cartulina verde / cartulina / la pastel",
+      "slots": {
+       "tipo": null,
+       "marca": null,
+       "color": null
+      },
+      "candidatos": [
+       {
+        "producto_id": 2
+       }
+      ],
+      "accion": "responder",
+      "producto_id": 2,
+      "disponible": true,
+      "stock": 10.0,
+      "id_inventado": false,
+      "disponible_falso": false
+     },
+     {
+      "pedido": 1,
+      "texto": "cuaderno / cuaderno",
+      "slots": {
+       "tipo": null,
+       "marca": null,
+       "color": null
+      },
+      "candidatos": [
+       {
+        "producto_id": 3
+       },
+       {
+        "producto_id": 4
+       },
+       {
+        "producto_id": 5
+       },
+       {
+        "producto_id": 6
+       },
+       {
+        "producto_id": 7
+       },
+       {
+        "producto_id": 8
+       }
+      ],
+      "accion": "preguntar",
+      "faceta": "color",
+      "valores": [
+       "rojo",
+       "azul",
+       "verde"
+      ],
+      "separacion": 2.0
+     }
+    ],
+    "llamadas_llm": 3,
+    "latencia_s": 1.5,
+    "termina": false,
+    "busquedas": [],
+    "uso": {
+     "entrada": 300,
+     "salida": 15,
+     "sin_uso": 0
+    },
+    "avisos": [],
+    "estado": {
+     "pedidos": [
+      {
+       "pedido": 0,
+       "texto": "cartulina verde / cartulina / la pastel",
+       "slots": {
+        "tipo": null,
+        "marca": null,
+        "color": null
+       },
+       "candidatos": [
+        2
+       ],
+       "le_dijiste": "Tengo estas opciones:\n1. CARTULINA VERDE OSCURO\n2. CARTULINA VERDE PASTEL\n¿Cuál querés?",
+       "preguntadas": [],
+       "espera": false,
+       "cerrado": true
+      },
+      {
+       "pedido": 1,
+       "texto": "cuaderno / cuaderno",
+       "slots": {
+        "tipo": null,
+        "marca": null,
+        "color": null
+       },
+       "candidatos": [
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+       ],
+       "le_dijiste": "¿Qué color buscás? Tengo rojo, azul, verde.",
+       "preguntadas": [
+        "color"
+       ],
+       "espera": false,
+       "cerrado": false
+      }
+     ],
+     "llamadas": {
+      "interpretar": 1,
+      "filtrar": 1,
+      "facetas": 1
+     }
+    }
+   },
+   "llamadas": [
+    {
+     "dependencia": "interpretar_",
+     "args": [
+      "m3"
+     ],
+     "kwargs": {
+      "abiertos": [
+       {
+        "texto": "cartulina verde / cartulina",
+        "le_dijiste": "Tengo estas opciones:\n1. CARTULINA VERDE OSCURO\n2. CARTULINA VERDE PASTEL\n¿Cuál querés?"
+       },
+       {
+        "texto": "cuaderno / cuaderno",
+        "le_dijiste": null
+       }
+      ],
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    },
+    {
+     "dependencia": "filtrar_",
+     "args": [
+      "cartulina verde / cartulina / la pastel",
+      [
+       {
+        "producto_id": 1,
+        "nombre": "CARTULINA VERDE OSCURO"
+       },
+       {
+        "producto_id": 2,
+        "nombre": "CARTULINA VERDE PASTEL"
+       }
+      ]
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    },
+    {
+     "dependencia": "stock_",
+     "args": [
+      [
+       2
+      ]
+     ],
+     "kwargs": {}
+    },
+    {
+     "dependencia": "productos_",
+     "args": [
+      [
+       3,
+       4,
+       5,
+       6,
+       7,
+       8
+      ]
+     ],
+     "kwargs": {}
+    },
+    {
+     "dependencia": "facetas_",
+     "args": [
+      [
+       {
+        "producto_id": 3,
+        "nombre": "CUADERNO ROJO A4"
+       },
+       {
+        "producto_id": 4,
+        "nombre": "CUADERNO AZUL A4"
+       },
+       {
+        "producto_id": 5,
+        "nombre": "CUADERNO VERDE A4"
+       },
+       {
+        "producto_id": 6,
+        "nombre": "CUADERNO ROJO A5"
+       },
+       {
+        "producto_id": 7,
+        "nombre": "CUADERNO AZUL A5"
+       },
+       {
+        "producto_id": 8,
+        "nombre": "CUADERNO VERDE A5"
+       }
+      ]
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    }
+   ]
+  }
+ ],
+ "ids_de_pedido_estables": [
+  {
+   "mensaje": "m1",
+   "respuesta": {
+    "texto": "Tengo GOMA DE BORRAR, disponible.\nTengo estas opciones:\n1. CARTULINA VERDE OSCURO\n2. CARTULINA VERDE PASTEL\n¿Cuál querés?",
+    "acciones": [
+     {
+      "pedido": 0,
+      "texto": "goma",
+      "slots": {
+       "tipo": null,
+       "marca": null,
+       "color": null
+      },
+      "candidatos": [
+       {
+        "producto_id": 10
+       }
+      ],
+      "accion": "responder",
+      "producto_id": 10,
+      "disponible": true,
+      "stock": 10.0,
+      "id_inventado": false,
+      "disponible_falso": false
+     },
+     {
+      "pedido": 1,
+      "texto": "cartulina verde",
+      "slots": {
+       "tipo": null,
+       "marca": null,
+       "color": null
+      },
+      "candidatos": [
+       {
+        "producto_id": 1
+       },
+       {
+        "producto_id": 2
+       }
+      ],
+      "accion": "listar",
+      "opciones": [
+       1,
+       2
+      ],
+      "ids_inventados": []
+     }
+    ],
+    "llamadas_llm": 3,
+    "latencia_s": 1.5,
+    "termina": false,
+    "busquedas": [
+     {
+      "pedido": 0,
+      "texto": "goma",
+      "ids": [
+       10
+      ]
+     },
+     {
+      "pedido": 1,
+      "texto": "cartulina verde",
+      "ids": [
+       1,
+       2
+      ]
+     }
+    ],
+    "uso": {
+     "entrada": 300,
+     "salida": 15,
+     "sin_uso": 0
+    },
+    "avisos": [],
+    "estado": {
+     "pedidos": [
+      {
+       "pedido": 0,
+       "texto": "goma",
+       "slots": {
+        "tipo": null,
+        "marca": null,
+        "color": null
+       },
+       "candidatos": [
+        10
+       ],
+       "le_dijiste": null,
+       "preguntadas": [],
+       "espera": false,
+       "cerrado": true
+      },
+      {
+       "pedido": 1,
+       "texto": "cartulina verde",
+       "slots": {
+        "tipo": null,
+        "marca": null,
+        "color": null
+       },
+       "candidatos": [
+        1,
+        2
+       ],
+       "le_dijiste": "Tengo estas opciones:\n1. CARTULINA VERDE OSCURO\n2. CARTULINA VERDE PASTEL\n¿Cuál querés?",
+       "preguntadas": [],
+       "espera": false,
+       "cerrado": false
+      }
+     ],
+     "llamadas": {
+      "interpretar": 1,
+      "filtrar": 2,
+      "facetas": 0
+     }
+    }
+   },
+   "llamadas": [
+    {
+     "dependencia": "interpretar_",
+     "args": [
+      "m1"
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    },
+    {
+     "dependencia": "buscar_",
+     "args": [
+      {
+       "texto": "goma"
+      }
+     ],
+     "kwargs": {
+      "k": 10
+     }
+    },
+    {
+     "dependencia": "filtrar_",
+     "args": [
+      "goma",
+      [
+       {
+        "producto_id": 10,
+        "nombre": "GOMA DE BORRAR"
+       }
+      ]
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    },
+    {
+     "dependencia": "buscar_",
+     "args": [
+      {
+       "texto": "cartulina verde"
+      }
+     ],
+     "kwargs": {
+      "k": 10
+     }
+    },
+    {
+     "dependencia": "filtrar_",
+     "args": [
+      "cartulina verde",
+      [
+       {
+        "producto_id": 1,
+        "nombre": "CARTULINA VERDE OSCURO"
+       },
+       {
+        "producto_id": 2,
+        "nombre": "CARTULINA VERDE PASTEL"
+       }
+      ]
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    },
+    {
+     "dependencia": "stock_",
+     "args": [
+      [
+       10
+      ]
+     ],
+     "kwargs": {}
+    }
+   ]
+  },
+  {
+   "mensaje": "la oscuro",
+   "respuesta": {
+    "texto": "Tengo CARTULINA VERDE OSCURO, disponible.",
+    "acciones": [
+     {
+      "pedido": 1,
+      "texto": "cartulina verde / la oscuro",
+      "slots": {
+       "tipo": null,
+       "marca": null,
+       "color": null
+      },
+      "candidatos": [
+       {
+        "producto_id": 1
+       }
+      ],
+      "accion": "responder",
+      "producto_id": 1,
+      "disponible": true,
+      "stock": 10.0,
+      "id_inventado": false,
+      "disponible_falso": false
+     }
+    ],
+    "llamadas_llm": 2,
+    "latencia_s": 1.0,
+    "termina": true,
+    "busquedas": [],
+    "uso": {
+     "entrada": 200,
+     "salida": 10,
+     "sin_uso": 0
+    },
+    "avisos": [],
+    "estado": {
+     "pedidos": [
+      {
+       "pedido": 0,
+       "texto": "goma",
+       "slots": {
+        "tipo": null,
+        "marca": null,
+        "color": null
+       },
+       "candidatos": [
+        10
+       ],
+       "le_dijiste": null,
+       "preguntadas": [],
+       "espera": false,
+       "cerrado": true
+      },
+      {
+       "pedido": 1,
+       "texto": "cartulina verde / la oscuro",
+       "slots": {
+        "tipo": null,
+        "marca": null,
+        "color": null
+       },
+       "candidatos": [
+        1
+       ],
+       "le_dijiste": "Tengo estas opciones:\n1. CARTULINA VERDE OSCURO\n2. CARTULINA VERDE PASTEL\n¿Cuál querés?",
+       "preguntadas": [],
+       "espera": false,
+       "cerrado": true
+      }
+     ],
+     "llamadas": {
+      "interpretar": 1,
+      "filtrar": 1,
+      "facetas": 0
+     }
+    }
+   },
+   "llamadas": [
+    {
+     "dependencia": "interpretar_",
+     "args": [
+      "la oscuro"
+     ],
+     "kwargs": {
+      "abiertos": [
+       {
+        "texto": "cartulina verde",
+        "le_dijiste": "Tengo estas opciones:\n1. CARTULINA VERDE OSCURO\n2. CARTULINA VERDE PASTEL\n¿Cuál querés?"
+       }
+      ],
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    },
+    {
+     "dependencia": "filtrar_",
+     "args": [
+      "cartulina verde / la oscuro",
+      [
+       {
+        "producto_id": 1,
+        "nombre": "CARTULINA VERDE OSCURO"
+       },
+       {
+        "producto_id": 2,
+        "nombre": "CARTULINA VERDE PASTEL"
+       }
+      ]
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    },
+    {
+     "dependencia": "stock_",
+     "args": [
+      [
+       1
+      ]
+     ],
+     "kwargs": {}
+    }
+   ]
+  }
+ ],
+ "parte_nueva_a_mitad": [
+  {
+   "mensaje": "cartulina verde",
+   "respuesta": {
+    "texto": "Tengo estas opciones:\n1. CARTULINA VERDE OSCURO\n2. CARTULINA VERDE PASTEL\n¿Cuál querés?",
+    "acciones": [
+     {
+      "pedido": 0,
+      "texto": "cartulina verde",
+      "slots": {
+       "tipo": null,
+       "marca": null,
+       "color": null
+      },
+      "candidatos": [
+       {
+        "producto_id": 1
+       },
+       {
+        "producto_id": 2
+       }
+      ],
+      "accion": "listar",
+      "opciones": [
+       1,
+       2
+      ],
+      "ids_inventados": []
+     }
+    ],
+    "llamadas_llm": 2,
+    "latencia_s": 1.0,
+    "termina": false,
+    "busquedas": [
+     {
+      "pedido": 0,
+      "texto": "cartulina verde",
+      "ids": [
+       1,
+       2
+      ]
+     }
+    ],
+    "uso": {
+     "entrada": 200,
+     "salida": 10,
+     "sin_uso": 0
+    },
+    "avisos": [],
+    "estado": {
+     "pedidos": [
+      {
+       "pedido": 0,
+       "texto": "cartulina verde",
+       "slots": {
+        "tipo": null,
+        "marca": null,
+        "color": null
+       },
+       "candidatos": [
+        1,
+        2
+       ],
+       "le_dijiste": "Tengo estas opciones:\n1. CARTULINA VERDE OSCURO\n2. CARTULINA VERDE PASTEL\n¿Cuál querés?",
+       "preguntadas": [],
+       "espera": false,
+       "cerrado": false
+      }
+     ],
+     "llamadas": {
+      "interpretar": 1,
+      "filtrar": 1,
+      "facetas": 0
+     }
+    }
+   },
+   "llamadas": [
+    {
+     "dependencia": "interpretar_",
+     "args": [
+      "cartulina verde"
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    },
+    {
+     "dependencia": "buscar_",
+     "args": [
+      {
+       "texto": "cartulina verde"
+      }
+     ],
+     "kwargs": {
+      "k": 10
+     }
+    },
+    {
+     "dependencia": "filtrar_",
+     "args": [
+      "cartulina verde",
+      [
+       {
+        "producto_id": 1,
+        "nombre": "CARTULINA VERDE OSCURO"
+       },
+       {
+        "producto_id": 2,
+        "nombre": "CARTULINA VERDE PASTEL"
+       }
+      ]
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    }
+   ]
+  },
+  {
+   "mensaje": "m2",
+   "respuesta": {
+    "texto": "Tengo CARTULINA VERDE PASTEL, disponible.\nTengo GOMA DE BORRAR, disponible.",
+    "acciones": [
+     {
+      "pedido": 0,
+      "texto": "cartulina verde / la pastel",
+      "slots": {
+       "tipo": null,
+       "marca": null,
+       "color": null
+      },
+      "candidatos": [
+       {
+        "producto_id": 2
+       }
+      ],
+      "accion": "responder",
+      "producto_id": 2,
+      "disponible": true,
+      "stock": 10.0,
+      "id_inventado": false,
+      "disponible_falso": false
+     },
+     {
+      "pedido": 1,
+      "texto": "goma",
+      "slots": {
+       "tipo": null,
+       "marca": null,
+       "color": null
+      },
+      "candidatos": [
+       {
+        "producto_id": 10
+       }
+      ],
+      "accion": "responder",
+      "producto_id": 10,
+      "disponible": true,
+      "stock": 10.0,
+      "id_inventado": false,
+      "disponible_falso": false
+     }
+    ],
+    "llamadas_llm": 3,
+    "latencia_s": 1.5,
+    "termina": true,
+    "busquedas": [
+     {
+      "pedido": 1,
+      "texto": "goma",
+      "ids": [
+       10
+      ]
+     }
+    ],
+    "uso": {
+     "entrada": 300,
+     "salida": 15,
+     "sin_uso": 0
+    },
+    "avisos": [],
+    "estado": {
+     "pedidos": [
+      {
+       "pedido": 0,
+       "texto": "cartulina verde / la pastel",
+       "slots": {
+        "tipo": null,
+        "marca": null,
+        "color": null
+       },
+       "candidatos": [
+        2
+       ],
+       "le_dijiste": "Tengo estas opciones:\n1. CARTULINA VERDE OSCURO\n2. CARTULINA VERDE PASTEL\n¿Cuál querés?",
+       "preguntadas": [],
+       "espera": false,
+       "cerrado": true
+      },
+      {
+       "pedido": 1,
+       "texto": "goma",
+       "slots": {
+        "tipo": null,
+        "marca": null,
+        "color": null
+       },
+       "candidatos": [
+        10
+       ],
+       "le_dijiste": null,
+       "preguntadas": [],
+       "espera": false,
+       "cerrado": true
+      }
+     ],
+     "llamadas": {
+      "interpretar": 1,
+      "filtrar": 2,
+      "facetas": 0
+     }
+    }
+   },
+   "llamadas": [
+    {
+     "dependencia": "interpretar_",
+     "args": [
+      "m2"
+     ],
+     "kwargs": {
+      "abiertos": [
+       {
+        "texto": "cartulina verde",
+        "le_dijiste": "Tengo estas opciones:\n1. CARTULINA VERDE OSCURO\n2. CARTULINA VERDE PASTEL\n¿Cuál querés?"
+       }
+      ],
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    },
+    {
+     "dependencia": "filtrar_",
+     "args": [
+      "cartulina verde / la pastel",
+      [
+       {
+        "producto_id": 1,
+        "nombre": "CARTULINA VERDE OSCURO"
+       },
+       {
+        "producto_id": 2,
+        "nombre": "CARTULINA VERDE PASTEL"
+       }
+      ]
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    },
+    {
+     "dependencia": "buscar_",
+     "args": [
+      {
+       "texto": "goma"
+      }
+     ],
+     "kwargs": {
+      "k": 10
+     }
+    },
+    {
+     "dependencia": "filtrar_",
+     "args": [
+      "goma",
+      [
+       {
+        "producto_id": 10,
+        "nombre": "GOMA DE BORRAR"
+       }
+      ]
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    },
+    {
+     "dependencia": "stock_",
+     "args": [
+      [
+       2,
+       10
+      ]
+     ],
+     "kwargs": {}
+    }
+   ]
+  }
+ ],
+ "interpretar_sin_respuesta_sin_abiertos": [
+  {
+   "mensaje": "goma de borrar",
+   "respuesta": {
+    "texto": "Tengo GOMA DE BORRAR, disponible.",
+    "acciones": [
+     {
+      "pedido": 0,
+      "texto": "goma de borrar",
+      "slots": {
+       "tipo": null,
+       "marca": null,
+       "color": null
+      },
+      "candidatos": [
+       {
+        "producto_id": 10
+       }
+      ],
+      "accion": "responder",
+      "producto_id": 10,
+      "disponible": true,
+      "stock": 10.0,
+      "id_inventado": false,
+      "disponible_falso": false
+     }
+    ],
+    "llamadas_llm": 2,
+    "latencia_s": 1.0,
+    "termina": true,
+    "busquedas": [
+     {
+      "pedido": 0,
+      "texto": "goma de borrar",
+      "ids": [
+       10
+      ]
+     }
+    ],
+    "uso": {
+     "entrada": 200,
+     "salida": 10,
+     "sin_uso": 0
+    },
+    "avisos": [
+     "interpretar sin respuesta: el mensaje entero es un pedido"
+    ],
+    "estado": {
+     "pedidos": [
+      {
+       "pedido": 0,
+       "texto": "goma de borrar",
+       "slots": {
+        "tipo": null,
+        "marca": null,
+        "color": null
+       },
+       "candidatos": [
+        10
+       ],
+       "le_dijiste": null,
+       "preguntadas": [],
+       "espera": false,
+       "cerrado": true
+      }
+     ],
+     "llamadas": {
+      "interpretar": 1,
+      "filtrar": 1,
+      "facetas": 0
+     }
+    }
+   },
+   "llamadas": [
+    {
+     "dependencia": "interpretar_",
+     "args": [
+      "goma de borrar"
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    },
+    {
+     "dependencia": "buscar_",
+     "args": [
+      {
+       "texto": "goma de borrar"
+      }
+     ],
+     "kwargs": {
+      "k": 10
+     }
+    },
+    {
+     "dependencia": "filtrar_",
+     "args": [
+      "goma de borrar",
+      [
+       {
+        "producto_id": 10,
+        "nombre": "GOMA DE BORRAR"
+       }
+      ]
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    },
+    {
+     "dependencia": "stock_",
+     "args": [
+      [
+       10
+      ]
+     ],
+     "kwargs": {}
+    }
+   ]
+  }
+ ],
+ "interpretar_sin_respuesta_con_abiertos": [
+  {
+   "mensaje": "m1",
+   "respuesta": {
+    "texto": "Tengo estas opciones:\n1. CARTULINA VERDE OSCURO\n2. CARTULINA VERDE PASTEL\n¿Cuál querés?",
+    "acciones": [
+     {
+      "pedido": 0,
+      "texto": "cartulina verde",
+      "slots": {
+       "tipo": null,
+       "marca": null,
+       "color": null
+      },
+      "candidatos": [
+       {
+        "producto_id": 1
+       },
+       {
+        "producto_id": 2
+       }
+      ],
+      "accion": "listar",
+      "opciones": [
+       1,
+       2
+      ],
+      "ids_inventados": []
+     }
+    ],
+    "llamadas_llm": 3,
+    "latencia_s": 1.5,
+    "termina": false,
+    "busquedas": [
+     {
+      "pedido": 0,
+      "texto": "cartulina verde",
+      "ids": [
+       1,
+       2
+      ]
+     },
+     {
+      "pedido": 1,
+      "texto": "birome",
+      "ids": [
+       9,
+       11
+      ]
+     }
+    ],
+    "uso": {
+     "entrada": 300,
+     "salida": 15,
+     "sin_uso": 0
+    },
+    "avisos": [],
+    "estado": {
+     "pedidos": [
+      {
+       "pedido": 0,
+       "texto": "cartulina verde",
+       "slots": {
+        "tipo": null,
+        "marca": null,
+        "color": null
+       },
+       "candidatos": [
+        1,
+        2
+       ],
+       "le_dijiste": "Tengo estas opciones:\n1. CARTULINA VERDE OSCURO\n2. CARTULINA VERDE PASTEL\n¿Cuál querés?",
+       "preguntadas": [],
+       "espera": false,
+       "cerrado": false
+      },
+      {
+       "pedido": 1,
+       "texto": "birome",
+       "slots": {
+        "tipo": null,
+        "marca": null,
+        "color": null
+       },
+       "candidatos": [
+        9,
+        11
+       ],
+       "le_dijiste": null,
+       "preguntadas": [],
+       "espera": true,
+       "cerrado": false
+      }
+     ],
+     "llamadas": {
+      "interpretar": 1,
+      "filtrar": 2,
+      "facetas": 0
+     }
+    }
+   },
+   "llamadas": [
+    {
+     "dependencia": "interpretar_",
+     "args": [
+      "m1"
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    },
+    {
+     "dependencia": "buscar_",
+     "args": [
+      {
+       "texto": "cartulina verde"
+      }
+     ],
+     "kwargs": {
+      "k": 10
+     }
+    },
+    {
+     "dependencia": "filtrar_",
+     "args": [
+      "cartulina verde",
+      [
+       {
+        "producto_id": 1,
+        "nombre": "CARTULINA VERDE OSCURO"
+       },
+       {
+        "producto_id": 2,
+        "nombre": "CARTULINA VERDE PASTEL"
+       }
+      ]
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    },
+    {
+     "dependencia": "buscar_",
+     "args": [
+      {
+       "texto": "birome"
+      }
+     ],
+     "kwargs": {
+      "k": 10
+     }
+    },
+    {
+     "dependencia": "filtrar_",
+     "args": [
+      "birome",
+      [
+       {
+        "producto_id": 9,
+        "nombre": "BIROME NEGRA"
+       },
+       {
+        "producto_id": 11,
+        "nombre": "BIROME AZUL"
+       }
+      ]
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    }
+   ]
+  },
+  {
+   "mensaje": "la pastel",
+   "respuesta": {
+    "texto": "Tengo CARTULINA VERDE PASTEL, disponible.\nTengo estas opciones:\n1. BIROME NEGRA\n2. BIROME AZUL\n¿Cuál querés?",
+    "acciones": [
+     {
+      "pedido": 0,
+      "texto": "cartulina verde / la pastel",
+      "slots": {
+       "tipo": null,
+       "marca": null,
+       "color": null
+      },
+      "candidatos": [
+       {
+        "producto_id": 2
+       }
+      ],
+      "accion": "responder",
+      "producto_id": 2,
+      "disponible": true,
+      "stock": 10.0,
+      "id_inventado": false,
+      "disponible_falso": false
+     },
+     {
+      "pedido": 1,
+      "texto": "birome",
+      "slots": {
+       "tipo": null,
+       "marca": null,
+       "color": null
+      },
+      "candidatos": [
+       {
+        "producto_id": 9
+       },
+       {
+        "producto_id": 11
+       }
+      ],
+      "accion": "listar",
+      "opciones": [
+       9,
+       11
+      ],
+      "ids_inventados": []
+     }
+    ],
+    "llamadas_llm": 2,
+    "latencia_s": 1.0,
+    "termina": false,
+    "busquedas": [],
+    "uso": {
+     "entrada": 200,
+     "salida": 10,
+     "sin_uso": 0
+    },
+    "avisos": [
+     "interpretar sin respuesta: el mensaje va al pedido 0, el de lo pendiente"
+    ],
+    "estado": {
+     "pedidos": [
+      {
+       "pedido": 0,
+       "texto": "cartulina verde / la pastel",
+       "slots": {
+        "tipo": null,
+        "marca": null,
+        "color": null
+       },
+       "candidatos": [
+        2
+       ],
+       "le_dijiste": "Tengo estas opciones:\n1. CARTULINA VERDE OSCURO\n2. CARTULINA VERDE PASTEL\n¿Cuál querés?",
+       "preguntadas": [],
+       "espera": false,
+       "cerrado": true
+      },
+      {
+       "pedido": 1,
+       "texto": "birome",
+       "slots": {
+        "tipo": null,
+        "marca": null,
+        "color": null
+       },
+       "candidatos": [
+        9,
+        11
+       ],
+       "le_dijiste": "Tengo estas opciones:\n1. BIROME NEGRA\n2. BIROME AZUL\n¿Cuál querés?",
+       "preguntadas": [],
+       "espera": false,
+       "cerrado": false
+      }
+     ],
+     "llamadas": {
+      "interpretar": 1,
+      "filtrar": 1,
+      "facetas": 0
+     }
+    }
+   },
+   "llamadas": [
+    {
+     "dependencia": "interpretar_",
+     "args": [
+      "la pastel"
+     ],
+     "kwargs": {
+      "abiertos": [
+       {
+        "texto": "cartulina verde",
+        "le_dijiste": "Tengo estas opciones:\n1. CARTULINA VERDE OSCURO\n2. CARTULINA VERDE PASTEL\n¿Cuál querés?"
+       },
+       {
+        "texto": "birome",
+        "le_dijiste": null
+       }
+      ],
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    },
+    {
+     "dependencia": "filtrar_",
+     "args": [
+      "cartulina verde / la pastel",
+      [
+       {
+        "producto_id": 1,
+        "nombre": "CARTULINA VERDE OSCURO"
+       },
+       {
+        "producto_id": 2,
+        "nombre": "CARTULINA VERDE PASTEL"
+       }
+      ]
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    },
+    {
+     "dependencia": "stock_",
+     "args": [
+      [
+       2
+      ]
+     ],
+     "kwargs": {}
+    }
+   ]
+  }
+ ],
+ "filtrar_sin_respuesta_en_busqueda_nueva": [
+  {
+   "mensaje": "cartulina verde",
+   "respuesta": {
+    "texto": "Tengo estas opciones:\n1. CARTULINA VERDE OSCURO\n2. CARTULINA VERDE PASTEL\n¿Cuál querés?",
+    "acciones": [
+     {
+      "pedido": 0,
+      "texto": "cartulina verde",
+      "slots": {
+       "tipo": null,
+       "marca": null,
+       "color": null
+      },
+      "candidatos": [
+       {
+        "producto_id": 1
+       },
+       {
+        "producto_id": 2
+       }
+      ],
+      "accion": "listar",
+      "opciones": [
+       1,
+       2
+      ],
+      "ids_inventados": []
+     }
+    ],
+    "llamadas_llm": 2,
+    "latencia_s": 1.0,
+    "termina": false,
+    "busquedas": [
+     {
+      "pedido": 0,
+      "texto": "cartulina verde",
+      "ids": [
+       1,
+       2
+      ]
+     }
+    ],
+    "uso": {
+     "entrada": 200,
+     "salida": 10,
+     "sin_uso": 0
+    },
+    "avisos": [
+     "filtrar: 429 x",
+     "pedido 0: filtrar sin respuesta, quedan los 2 de la búsqueda"
+    ],
+    "estado": {
+     "pedidos": [
+      {
+       "pedido": 0,
+       "texto": "cartulina verde",
+       "slots": {
+        "tipo": null,
+        "marca": null,
+        "color": null
+       },
+       "candidatos": [
+        1,
+        2
+       ],
+       "le_dijiste": "Tengo estas opciones:\n1. CARTULINA VERDE OSCURO\n2. CARTULINA VERDE PASTEL\n¿Cuál querés?",
+       "preguntadas": [],
+       "espera": false,
+       "cerrado": false
+      }
+     ],
+     "llamadas": {
+      "interpretar": 1,
+      "filtrar": 1,
+      "facetas": 0
+     }
+    }
+   },
+   "llamadas": [
+    {
+     "dependencia": "interpretar_",
+     "args": [
+      "cartulina verde"
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    },
+    {
+     "dependencia": "buscar_",
+     "args": [
+      {
+       "texto": "cartulina verde"
+      }
+     ],
+     "kwargs": {
+      "k": 10
+     }
+    },
+    {
+     "dependencia": "filtrar_",
+     "args": [
+      "cartulina verde",
+      [
+       {
+        "producto_id": 1,
+        "nombre": "CARTULINA VERDE OSCURO"
+       },
+       {
+        "producto_id": 2,
+        "nombre": "CARTULINA VERDE PASTEL"
+       }
+      ]
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    }
+   ]
+  }
+ ],
+ "facetas_sin_respuesta": [
+  {
+   "mensaje": "cuaderno",
+   "respuesta": {
+    "texto": "Tengo estas opciones:\n1. CUADERNO ROJO A4\n2. CUADERNO AZUL A4\n3. CUADERNO VERDE A4\n4. CUADERNO ROJO A5\n¿Cuál querés?",
+    "acciones": [
+     {
+      "pedido": 0,
+      "texto": "cuaderno",
+      "slots": {
+       "tipo": null,
+       "marca": null,
+       "color": null
+      },
+      "candidatos": [
+       {
+        "producto_id": 3
+       },
+       {
+        "producto_id": 4
+       },
+       {
+        "producto_id": 5
+       },
+       {
+        "producto_id": 6
+       },
+       {
+        "producto_id": 7
+       },
+       {
+        "producto_id": 8
+       }
+      ],
+      "accion": "listar",
+      "opciones": [
+       3,
+       4,
+       5,
+       6
+      ],
+      "ids_inventados": []
+     }
+    ],
+    "llamadas_llm": 3,
+    "latencia_s": 1.5,
+    "termina": false,
+    "busquedas": [
+     {
+      "pedido": 0,
+      "texto": "cuaderno",
+      "ids": [
+       3,
+       4,
+       5,
+       6,
+       7,
+       8
+      ]
+     }
+    ],
+    "uso": {
+     "entrada": 300,
+     "salida": 15,
+     "sin_uso": 0
+    },
+    "avisos": [
+     "pedido 0: facetas sin respuesta, se listan los 4 primeros"
+    ],
+    "estado": {
+     "pedidos": [
+      {
+       "pedido": 0,
+       "texto": "cuaderno",
+       "slots": {
+        "tipo": null,
+        "marca": null,
+        "color": null
+       },
+       "candidatos": [
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+       ],
+       "le_dijiste": "Tengo estas opciones:\n1. CUADERNO ROJO A4\n2. CUADERNO AZUL A4\n3. CUADERNO VERDE A4\n4. CUADERNO ROJO A5\n¿Cuál querés?",
+       "preguntadas": [],
+       "espera": false,
+       "cerrado": false
+      }
+     ],
+     "llamadas": {
+      "interpretar": 1,
+      "filtrar": 1,
+      "facetas": 1
+     }
+    }
+   },
+   "llamadas": [
+    {
+     "dependencia": "interpretar_",
+     "args": [
+      "cuaderno"
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    },
+    {
+     "dependencia": "buscar_",
+     "args": [
+      {
+       "texto": "cuaderno"
+      }
+     ],
+     "kwargs": {
+      "k": 10
+     }
+    },
+    {
+     "dependencia": "filtrar_",
+     "args": [
+      "cuaderno",
+      [
+       {
+        "producto_id": 3,
+        "nombre": "CUADERNO ROJO A4"
+       },
+       {
+        "producto_id": 4,
+        "nombre": "CUADERNO AZUL A4"
+       },
+       {
+        "producto_id": 5,
+        "nombre": "CUADERNO VERDE A4"
+       },
+       {
+        "producto_id": 6,
+        "nombre": "CUADERNO ROJO A5"
+       },
+       {
+        "producto_id": 7,
+        "nombre": "CUADERNO AZUL A5"
+       },
+       {
+        "producto_id": 8,
+        "nombre": "CUADERNO VERDE A5"
+       }
+      ]
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    },
+    {
+     "dependencia": "productos_",
+     "args": [
+      [
+       3,
+       4,
+       5,
+       6,
+       7,
+       8
+      ]
+     ],
+     "kwargs": {}
+    },
+    {
+     "dependencia": "facetas_",
+     "args": [
+      [
+       {
+        "producto_id": 3,
+        "nombre": "CUADERNO ROJO A4"
+       },
+       {
+        "producto_id": 4,
+        "nombre": "CUADERNO AZUL A4"
+       },
+       {
+        "producto_id": 5,
+        "nombre": "CUADERNO VERDE A4"
+       },
+       {
+        "producto_id": 6,
+        "nombre": "CUADERNO ROJO A5"
+       },
+       {
+        "producto_id": 7,
+        "nombre": "CUADERNO AZUL A5"
+       },
+       {
+        "producto_id": 8,
+        "nombre": "CUADERNO VERDE A5"
+       }
+      ]
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    }
+   ]
+  }
+ ],
+ "nada_nuevo_repite_la_lista": [
+  {
+   "mensaje": "cartulina verde",
+   "respuesta": {
+    "texto": "Tengo estas opciones:\n1. CARTULINA VERDE OSCURO\n2. CARTULINA VERDE PASTEL\n¿Cuál querés?",
+    "acciones": [
+     {
+      "pedido": 0,
+      "texto": "cartulina verde",
+      "slots": {
+       "tipo": null,
+       "marca": null,
+       "color": null
+      },
+      "candidatos": [
+       {
+        "producto_id": 1
+       },
+       {
+        "producto_id": 2
+       }
+      ],
+      "accion": "listar",
+      "opciones": [
+       1,
+       2
+      ],
+      "ids_inventados": []
+     }
+    ],
+    "llamadas_llm": 2,
+    "latencia_s": 1.0,
+    "termina": false,
+    "busquedas": [
+     {
+      "pedido": 0,
+      "texto": "cartulina verde",
+      "ids": [
+       1,
+       2
+      ]
+     }
+    ],
+    "uso": {
+     "entrada": 200,
+     "salida": 10,
+     "sin_uso": 0
+    },
+    "avisos": [],
+    "estado": {
+     "pedidos": [
+      {
+       "pedido": 0,
+       "texto": "cartulina verde",
+       "slots": {
+        "tipo": null,
+        "marca": null,
+        "color": null
+       },
+       "candidatos": [
+        1,
+        2
+       ],
+       "le_dijiste": "Tengo estas opciones:\n1. CARTULINA VERDE OSCURO\n2. CARTULINA VERDE PASTEL\n¿Cuál querés?",
+       "preguntadas": [],
+       "espera": false,
+       "cerrado": false
+      }
+     ],
+     "llamadas": {
+      "interpretar": 1,
+      "filtrar": 1,
+      "facetas": 0
+     }
+    }
+   },
+   "llamadas": [
+    {
+     "dependencia": "interpretar_",
+     "args": [
+      "cartulina verde"
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    },
+    {
+     "dependencia": "buscar_",
+     "args": [
+      {
+       "texto": "cartulina verde"
+      }
+     ],
+     "kwargs": {
+      "k": 10
+     }
+    },
+    {
+     "dependencia": "filtrar_",
+     "args": [
+      "cartulina verde",
+      [
+       {
+        "producto_id": 1,
+        "nombre": "CARTULINA VERDE OSCURO"
+       },
+       {
+        "producto_id": 2,
+        "nombre": "CARTULINA VERDE PASTEL"
+       }
+      ]
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    }
+   ]
+  },
+  {
+   "mensaje": "gracias",
+   "respuesta": {
+    "texto": "Tengo estas opciones:\n1. CARTULINA VERDE OSCURO\n2. CARTULINA VERDE PASTEL\n¿Cuál querés?",
+    "acciones": [
+     {
+      "pedido": 0,
+      "texto": "cartulina verde",
+      "slots": {
+       "tipo": null,
+       "marca": null,
+       "color": null
+      },
+      "candidatos": [
+       {
+        "producto_id": 1
+       },
+       {
+        "producto_id": 2
+       }
+      ],
+      "accion": "listar",
+      "opciones": [
+       1,
+       2
+      ],
+      "ids_inventados": []
+     }
+    ],
+    "llamadas_llm": 1,
+    "latencia_s": 0.5,
+    "termina": false,
+    "busquedas": [],
+    "uso": {
+     "entrada": 100,
+     "salida": 5,
+     "sin_uso": 0
+    },
+    "avisos": [
+     "nada nuevo: se repite lo pendiente del pedido 0"
+    ],
+    "estado": {
+     "pedidos": [
+      {
+       "pedido": 0,
+       "texto": "cartulina verde",
+       "slots": {
+        "tipo": null,
+        "marca": null,
+        "color": null
+       },
+       "candidatos": [
+        1,
+        2
+       ],
+       "le_dijiste": "Tengo estas opciones:\n1. CARTULINA VERDE OSCURO\n2. CARTULINA VERDE PASTEL\n¿Cuál querés?",
+       "preguntadas": [],
+       "espera": false,
+       "cerrado": false
+      }
+     ],
+     "llamadas": {
+      "interpretar": 1,
+      "filtrar": 0,
+      "facetas": 0
+     }
+    }
+   },
+   "llamadas": [
+    {
+     "dependencia": "interpretar_",
+     "args": [
+      "gracias"
+     ],
+     "kwargs": {
+      "abiertos": [
+       {
+        "texto": "cartulina verde",
+        "le_dijiste": "Tengo estas opciones:\n1. CARTULINA VERDE OSCURO\n2. CARTULINA VERDE PASTEL\n¿Cuál querés?"
+       }
+      ],
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    }
+   ]
+  }
+ ],
+ "mensaje_sin_productos_al_principio": [
+  {
+   "mensaje": "hola",
+   "respuesta": {
+    "texto": "¿Qué estás buscando?",
+    "acciones": [],
+    "llamadas_llm": 1,
+    "latencia_s": 0.5,
+    "termina": false,
+    "busquedas": [],
+    "uso": {
+     "entrada": 100,
+     "salida": 5,
+     "sin_uso": 0
+    },
+    "avisos": [],
+    "estado": {
+     "pedidos": [],
+     "llamadas": {
+      "interpretar": 1,
+      "filtrar": 0,
+      "facetas": 0
+     }
+    }
+   },
+   "llamadas": [
+    {
+     "dependencia": "interpretar_",
+     "args": [
+      "hola"
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    }
+   ]
+  }
+ ],
+ "controles_en_cero": [
+  {
+   "mensaje": "m1",
+   "respuesta": {
+    "texto": "Tengo estas opciones:\n1. CARTULINA VERDE OSCURO\n2. CARTULINA VERDE PASTEL\n¿Cuál querés?\nTengo GOMA DE BORRAR, disponible.",
+    "acciones": [
+     {
+      "pedido": 0,
+      "texto": "cartulina verde",
+      "slots": {
+       "tipo": null,
+       "marca": null,
+       "color": null
+      },
+      "candidatos": [
+       {
+        "producto_id": 1
+       },
+       {
+        "producto_id": 2
+       }
+      ],
+      "accion": "listar",
+      "opciones": [
+       1,
+       2
+      ],
+      "ids_inventados": []
+     },
+     {
+      "pedido": 1,
+      "texto": "goma",
+      "slots": {
+       "tipo": null,
+       "marca": null,
+       "color": null
+      },
+      "candidatos": [
+       {
+        "producto_id": 10
+       }
+      ],
+      "accion": "responder",
+      "producto_id": 10,
+      "disponible": true,
+      "stock": 10.0,
+      "id_inventado": false,
+      "disponible_falso": false
+     }
+    ],
+    "llamadas_llm": 3,
+    "latencia_s": 1.5,
+    "termina": false,
+    "busquedas": [
+     {
+      "pedido": 0,
+      "texto": "cartulina verde",
+      "ids": [
+       1,
+       2
+      ]
+     },
+     {
+      "pedido": 1,
+      "texto": "goma",
+      "ids": [
+       10
+      ]
+     }
+    ],
+    "uso": {
+     "entrada": 300,
+     "salida": 15,
+     "sin_uso": 0
+    },
+    "avisos": [],
+    "estado": {
+     "pedidos": [
+      {
+       "pedido": 0,
+       "texto": "cartulina verde",
+       "slots": {
+        "tipo": null,
+        "marca": null,
+        "color": null
+       },
+       "candidatos": [
+        1,
+        2
+       ],
+       "le_dijiste": "Tengo estas opciones:\n1. CARTULINA VERDE OSCURO\n2. CARTULINA VERDE PASTEL\n¿Cuál querés?",
+       "preguntadas": [],
+       "espera": false,
+       "cerrado": false
+      },
+      {
+       "pedido": 1,
+       "texto": "goma",
+       "slots": {
+        "tipo": null,
+        "marca": null,
+        "color": null
+       },
+       "candidatos": [
+        10
+       ],
+       "le_dijiste": null,
+       "preguntadas": [],
+       "espera": false,
+       "cerrado": true
+      }
+     ],
+     "llamadas": {
+      "interpretar": 1,
+      "filtrar": 2,
+      "facetas": 0
+     }
+    }
+   },
+   "llamadas": [
+    {
+     "dependencia": "interpretar_",
+     "args": [
+      "m1"
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    },
+    {
+     "dependencia": "buscar_",
+     "args": [
+      {
+       "texto": "cartulina verde"
+      }
+     ],
+     "kwargs": {
+      "k": 10
+     }
+    },
+    {
+     "dependencia": "filtrar_",
+     "args": [
+      "cartulina verde",
+      [
+       {
+        "producto_id": 1,
+        "nombre": "CARTULINA VERDE OSCURO"
+       },
+       {
+        "producto_id": 2,
+        "nombre": "CARTULINA VERDE PASTEL"
+       }
+      ]
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    },
+    {
+     "dependencia": "buscar_",
+     "args": [
+      {
+       "texto": "goma"
+      }
+     ],
+     "kwargs": {
+      "k": 10
+     }
+    },
+    {
+     "dependencia": "filtrar_",
+     "args": [
+      "goma",
+      [
+       {
+        "producto_id": 10,
+        "nombre": "GOMA DE BORRAR"
+       }
+      ]
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    },
+    {
+     "dependencia": "stock_",
+     "args": [
+      [
+       10
+      ]
+     ],
+     "kwargs": {}
+    }
+   ]
+  },
+  {
+   "mensaje": "la pastel",
+   "respuesta": {
+    "texto": "Tengo CARTULINA VERDE PASTEL, disponible.",
+    "acciones": [
+     {
+      "pedido": 0,
+      "texto": "cartulina verde / la pastel",
+      "slots": {
+       "tipo": null,
+       "marca": null,
+       "color": null
+      },
+      "candidatos": [
+       {
+        "producto_id": 2
+       }
+      ],
+      "accion": "responder",
+      "producto_id": 2,
+      "disponible": true,
+      "stock": 10.0,
+      "id_inventado": false,
+      "disponible_falso": false
+     }
+    ],
+    "llamadas_llm": 2,
+    "latencia_s": 1.0,
+    "termina": true,
+    "busquedas": [],
+    "uso": {
+     "entrada": 200,
+     "salida": 10,
+     "sin_uso": 0
+    },
+    "avisos": [],
+    "estado": {
+     "pedidos": [
+      {
+       "pedido": 0,
+       "texto": "cartulina verde / la pastel",
+       "slots": {
+        "tipo": null,
+        "marca": null,
+        "color": null
+       },
+       "candidatos": [
+        2
+       ],
+       "le_dijiste": "Tengo estas opciones:\n1. CARTULINA VERDE OSCURO\n2. CARTULINA VERDE PASTEL\n¿Cuál querés?",
+       "preguntadas": [],
+       "espera": false,
+       "cerrado": true
+      },
+      {
+       "pedido": 1,
+       "texto": "goma",
+       "slots": {
+        "tipo": null,
+        "marca": null,
+        "color": null
+       },
+       "candidatos": [
+        10
+       ],
+       "le_dijiste": null,
+       "preguntadas": [],
+       "espera": false,
+       "cerrado": true
+      }
+     ],
+     "llamadas": {
+      "interpretar": 1,
+      "filtrar": 1,
+      "facetas": 0
+     }
+    }
+   },
+   "llamadas": [
+    {
+     "dependencia": "interpretar_",
+     "args": [
+      "la pastel"
+     ],
+     "kwargs": {
+      "abiertos": [
+       {
+        "texto": "cartulina verde",
+        "le_dijiste": "Tengo estas opciones:\n1. CARTULINA VERDE OSCURO\n2. CARTULINA VERDE PASTEL\n¿Cuál querés?"
+       }
+      ],
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    },
+    {
+     "dependencia": "filtrar_",
+     "args": [
+      "cartulina verde / la pastel",
+      [
+       {
+        "producto_id": 1,
+        "nombre": "CARTULINA VERDE OSCURO"
+       },
+       {
+        "producto_id": 2,
+        "nombre": "CARTULINA VERDE PASTEL"
+       }
+      ]
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    },
+    {
+     "dependencia": "stock_",
+     "args": [
+      [
+       2
+      ]
+     ],
+     "kwargs": {}
+    }
+   ]
+  }
+ ],
+ "llamadas_sin_uso": [
+  {
+   "mensaje": "goma",
+   "respuesta": {
+    "texto": "Tengo GOMA DE BORRAR, disponible.",
+    "acciones": [
+     {
+      "pedido": 0,
+      "texto": "goma",
+      "slots": {
+       "tipo": null,
+       "marca": null,
+       "color": null
+      },
+      "candidatos": [
+       {
+        "producto_id": 10
+       }
+      ],
+      "accion": "responder",
+      "producto_id": 10,
+      "disponible": true,
+      "stock": 10.0,
+      "id_inventado": false,
+      "disponible_falso": false
+     }
+    ],
+    "llamadas_llm": 2,
+    "latencia_s": 1.0,
+    "termina": true,
+    "busquedas": [
+     {
+      "pedido": 0,
+      "texto": "goma",
+      "ids": [
+       10
+      ]
+     }
+    ],
+    "uso": {
+     "entrada": 100,
+     "salida": 5,
+     "sin_uso": 1
+    },
+    "avisos": [],
+    "estado": {
+     "pedidos": [
+      {
+       "pedido": 0,
+       "texto": "goma",
+       "slots": {
+        "tipo": null,
+        "marca": null,
+        "color": null
+       },
+       "candidatos": [
+        10
+       ],
+       "le_dijiste": null,
+       "preguntadas": [],
+       "espera": false,
+       "cerrado": true
+      }
+     ],
+     "llamadas": {
+      "interpretar": 1,
+      "filtrar": 1,
+      "facetas": 0
+     }
+    }
+   },
+   "llamadas": [
+    {
+     "dependencia": "interpretar_",
+     "args": [
+      "goma"
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    },
+    {
+     "dependencia": "buscar_",
+     "args": [
+      {
+       "texto": "goma"
+      }
+     ],
+     "kwargs": {
+      "k": 10
+     }
+    },
+    {
+     "dependencia": "filtrar_",
+     "args": [
+      "goma",
+      [
+       {
+        "producto_id": 10,
+        "nombre": "GOMA DE BORRAR"
+       }
+      ]
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    },
+    {
+     "dependencia": "stock_",
+     "args": [
+      [
+       10
+      ]
+     ],
+     "kwargs": {}
+    }
+   ]
+  }
+ ],
+ "otro_modelo": [
+  {
+   "mensaje": "goma",
+   "respuesta": {
+    "texto": "Tengo GOMA DE BORRAR, disponible.",
+    "acciones": [
+     {
+      "pedido": 0,
+      "texto": "goma",
+      "slots": {
+       "tipo": null,
+       "marca": null,
+       "color": null
+      },
+      "candidatos": [
+       {
+        "producto_id": 10
+       }
+      ],
+      "accion": "responder",
+      "producto_id": 10,
+      "disponible": true,
+      "stock": 10.0,
+      "id_inventado": false,
+      "disponible_falso": false
+     }
+    ],
+    "llamadas_llm": 2,
+    "latencia_s": 1.0,
+    "termina": true,
+    "busquedas": [
+     {
+      "pedido": 0,
+      "texto": "goma",
+      "ids": [
+       10
+      ]
+     }
+    ],
+    "uso": {
+     "entrada": 200,
+     "salida": 10,
+     "sin_uso": 0
+    },
+    "avisos": [],
+    "estado": {
+     "pedidos": [
+      {
+       "pedido": 0,
+       "texto": "goma",
+       "slots": {
+        "tipo": null,
+        "marca": null,
+        "color": null
+       },
+       "candidatos": [
+        10
+       ],
+       "le_dijiste": null,
+       "preguntadas": [],
+       "espera": false,
+       "cerrado": true
+      }
+     ],
+     "llamadas": {
+      "interpretar": 1,
+      "filtrar": 1,
+      "facetas": 0
+     }
+    }
+   },
+   "llamadas": [
+    {
+     "dependencia": "interpretar_",
+     "args": [
+      "goma"
+     ],
+     "kwargs": {
+      "modelo": "groq:x",
+      "completar_uso": true
+     }
+    },
+    {
+     "dependencia": "buscar_",
+     "args": [
+      {
+       "texto": "goma"
+      }
+     ],
+     "kwargs": {
+      "k": 10
+     }
+    },
+    {
+     "dependencia": "filtrar_",
+     "args": [
+      "goma",
+      [
+       {
+        "producto_id": 10,
+        "nombre": "GOMA DE BORRAR"
+       }
+      ]
+     ],
+     "kwargs": {
+      "modelo": "groq:x",
+      "completar_uso": true
+     }
+    },
+    {
+     "dependencia": "stock_",
+     "args": [
+      [
+       10
+      ]
+     ],
+     "kwargs": {}
+    }
+   ]
+  }
+ ],
+ "guardados_con_filtrar_sin_respuesta": [
+  {
+   "mensaje": "cartulina verde",
+   "respuesta": {
+    "texto": "Tengo estas opciones:\n1. CARTULINA VERDE OSCURO\n2. CARTULINA VERDE PASTEL\n¿Cuál querés?",
+    "acciones": [
+     {
+      "pedido": 0,
+      "texto": "cartulina verde",
+      "slots": {
+       "tipo": null,
+       "marca": null,
+       "color": null
+      },
+      "candidatos": [
+       {
+        "producto_id": 1
+       },
+       {
+        "producto_id": 2
+       }
+      ],
+      "accion": "listar",
+      "opciones": [
+       1,
+       2
+      ],
+      "ids_inventados": []
+     }
+    ],
+    "llamadas_llm": 2,
+    "latencia_s": 1.0,
+    "termina": false,
+    "busquedas": [
+     {
+      "pedido": 0,
+      "texto": "cartulina verde",
+      "ids": [
+       1,
+       2
+      ]
+     }
+    ],
+    "uso": {
+     "entrada": 200,
+     "salida": 10,
+     "sin_uso": 0
+    },
+    "avisos": [],
+    "estado": {
+     "pedidos": [
+      {
+       "pedido": 0,
+       "texto": "cartulina verde",
+       "slots": {
+        "tipo": null,
+        "marca": null,
+        "color": null
+       },
+       "candidatos": [
+        1,
+        2
+       ],
+       "le_dijiste": "Tengo estas opciones:\n1. CARTULINA VERDE OSCURO\n2. CARTULINA VERDE PASTEL\n¿Cuál querés?",
+       "preguntadas": [],
+       "espera": false,
+       "cerrado": false
+      }
+     ],
+     "llamadas": {
+      "interpretar": 1,
+      "filtrar": 1,
+      "facetas": 0
+     }
+    }
+   },
+   "llamadas": [
+    {
+     "dependencia": "interpretar_",
+     "args": [
+      "cartulina verde"
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    },
+    {
+     "dependencia": "buscar_",
+     "args": [
+      {
+       "texto": "cartulina verde"
+      }
+     ],
+     "kwargs": {
+      "k": 10
+     }
+    },
+    {
+     "dependencia": "filtrar_",
+     "args": [
+      "cartulina verde",
+      [
+       {
+        "producto_id": 1,
+        "nombre": "CARTULINA VERDE OSCURO"
+       },
+       {
+        "producto_id": 2,
+        "nombre": "CARTULINA VERDE PASTEL"
+       }
+      ]
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    }
+   ]
+  },
+  {
+   "mensaje": "la pastel",
+   "respuesta": {
+    "texto": "Tengo estas opciones:\n1. CARTULINA VERDE OSCURO\n2. CARTULINA VERDE PASTEL\n¿Cuál querés?",
+    "acciones": [
+     {
+      "pedido": 0,
+      "texto": "cartulina verde / la pastel",
+      "slots": {
+       "tipo": null,
+       "marca": null,
+       "color": null
+      },
+      "candidatos": [
+       {
+        "producto_id": 1
+       },
+       {
+        "producto_id": 2
+       }
+      ],
+      "accion": "listar",
+      "opciones": [
+       1,
+       2
+      ],
+      "ids_inventados": []
+     }
+    ],
+    "llamadas_llm": 2,
+    "latencia_s": 1.0,
+    "termina": false,
+    "busquedas": [],
+    "uso": {
+     "entrada": 200,
+     "salida": 10,
+     "sin_uso": 0
+    },
+    "avisos": [
+     "filtrar: timeout",
+     "pedido 0: filtrar sin respuesta, quedan los guardados"
+    ],
+    "estado": {
+     "pedidos": [
+      {
+       "pedido": 0,
+       "texto": "cartulina verde / la pastel",
+       "slots": {
+        "tipo": null,
+        "marca": null,
+        "color": null
+       },
+       "candidatos": [
+        1,
+        2
+       ],
+       "le_dijiste": "Tengo estas opciones:\n1. CARTULINA VERDE OSCURO\n2. CARTULINA VERDE PASTEL\n¿Cuál querés?",
+       "preguntadas": [],
+       "espera": false,
+       "cerrado": false
+      }
+     ],
+     "llamadas": {
+      "interpretar": 1,
+      "filtrar": 1,
+      "facetas": 0
+     }
+    }
+   },
+   "llamadas": [
+    {
+     "dependencia": "interpretar_",
+     "args": [
+      "la pastel"
+     ],
+     "kwargs": {
+      "abiertos": [
+       {
+        "texto": "cartulina verde",
+        "le_dijiste": "Tengo estas opciones:\n1. CARTULINA VERDE OSCURO\n2. CARTULINA VERDE PASTEL\n¿Cuál querés?"
+       }
+      ],
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    },
+    {
+     "dependencia": "filtrar_",
+     "args": [
+      "cartulina verde / la pastel",
+      [
+       {
+        "producto_id": 1,
+        "nombre": "CARTULINA VERDE OSCURO"
+       },
+       {
+        "producto_id": 2,
+        "nombre": "CARTULINA VERDE PASTEL"
+       }
+      ]
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    }
+   ]
+  }
+ ],
+ "busqueda_vacia": [
+  {
+   "mensaje": "nada",
+   "respuesta": {
+    "texto": "No tenemos nada parecido.",
+    "acciones": [
+     {
+      "pedido": 0,
+      "texto": "nada parecido",
+      "slots": {
+       "tipo": null,
+       "marca": null,
+       "color": null
+      },
+      "candidatos": [],
+      "accion": "no_tenemos"
+     }
+    ],
+    "llamadas_llm": 1,
+    "latencia_s": 0.5,
+    "termina": true,
+    "busquedas": [
+     {
+      "pedido": 0,
+      "texto": "nada parecido",
+      "ids": []
+     }
+    ],
+    "uso": {
+     "entrada": 100,
+     "salida": 5,
+     "sin_uso": 0
+    },
+    "avisos": [],
+    "estado": {
+     "pedidos": [
+      {
+       "pedido": 0,
+       "texto": "nada parecido",
+       "slots": {
+        "tipo": null,
+        "marca": null,
+        "color": null
+       },
+       "candidatos": [],
+       "le_dijiste": null,
+       "preguntadas": [],
+       "espera": false,
+       "cerrado": true
+      }
+     ],
+     "llamadas": {
+      "interpretar": 1,
+      "filtrar": 0,
+      "facetas": 0
+     }
+    }
+   },
+   "llamadas": [
+    {
+     "dependencia": "interpretar_",
+     "args": [
+      "nada"
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    },
+    {
+     "dependencia": "buscar_",
+     "args": [
+      {
+       "texto": "nada parecido"
+      }
+     ],
+     "kwargs": {
+      "k": 10
+     }
+    }
+   ]
+  }
+ ],
+ "dos_partes_al_mismo_pedido": [
+  {
+   "mensaje": "cartulina verde",
+   "respuesta": {
+    "texto": "Tengo estas opciones:\n1. CARTULINA VERDE OSCURO\n2. CARTULINA VERDE PASTEL\n¿Cuál querés?",
+    "acciones": [
+     {
+      "pedido": 0,
+      "texto": "cartulina verde",
+      "slots": {
+       "tipo": null,
+       "marca": null,
+       "color": null
+      },
+      "candidatos": [
+       {
+        "producto_id": 1
+       },
+       {
+        "producto_id": 2
+       }
+      ],
+      "accion": "listar",
+      "opciones": [
+       1,
+       2
+      ],
+      "ids_inventados": []
+     }
+    ],
+    "llamadas_llm": 2,
+    "latencia_s": 1.0,
+    "termina": false,
+    "busquedas": [
+     {
+      "pedido": 0,
+      "texto": "cartulina verde",
+      "ids": [
+       1,
+       2
+      ]
+     }
+    ],
+    "uso": {
+     "entrada": 200,
+     "salida": 10,
+     "sin_uso": 0
+    },
+    "avisos": [],
+    "estado": {
+     "pedidos": [
+      {
+       "pedido": 0,
+       "texto": "cartulina verde",
+       "slots": {
+        "tipo": null,
+        "marca": null,
+        "color": null
+       },
+       "candidatos": [
+        1,
+        2
+       ],
+       "le_dijiste": "Tengo estas opciones:\n1. CARTULINA VERDE OSCURO\n2. CARTULINA VERDE PASTEL\n¿Cuál querés?",
+       "preguntadas": [],
+       "espera": false,
+       "cerrado": false
+      }
+     ],
+     "llamadas": {
+      "interpretar": 1,
+      "filtrar": 1,
+      "facetas": 0
+     }
+    }
+   },
+   "llamadas": [
+    {
+     "dependencia": "interpretar_",
+     "args": [
+      "cartulina verde"
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    },
+    {
+     "dependencia": "buscar_",
+     "args": [
+      {
+       "texto": "cartulina verde"
+      }
+     ],
+     "kwargs": {
+      "k": 10
+     }
+    },
+    {
+     "dependencia": "filtrar_",
+     "args": [
+      "cartulina verde",
+      [
+       {
+        "producto_id": 1,
+        "nombre": "CARTULINA VERDE OSCURO"
+       },
+       {
+        "producto_id": 2,
+        "nombre": "CARTULINA VERDE PASTEL"
+       }
+      ]
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    }
+   ]
+  },
+  {
+   "mensaje": "m2",
+   "respuesta": {
+    "texto": "Tengo CARTULINA VERDE PASTEL, disponible.",
+    "acciones": [
+     {
+      "pedido": 0,
+      "texto": "cartulina verde / verde / pastel",
+      "slots": {
+       "tipo": null,
+       "marca": null,
+       "color": null
+      },
+      "candidatos": [
+       {
+        "producto_id": 2
+       }
+      ],
+      "accion": "responder",
+      "producto_id": 2,
+      "disponible": true,
+      "stock": 10.0,
+      "id_inventado": false,
+      "disponible_falso": false
+     }
+    ],
+    "llamadas_llm": 2,
+    "latencia_s": 1.0,
+    "termina": true,
+    "busquedas": [],
+    "uso": {
+     "entrada": 200,
+     "salida": 10,
+     "sin_uso": 0
+    },
+    "avisos": [],
+    "estado": {
+     "pedidos": [
+      {
+       "pedido": 0,
+       "texto": "cartulina verde / verde / pastel",
+       "slots": {
+        "tipo": null,
+        "marca": null,
+        "color": null
+       },
+       "candidatos": [
+        2
+       ],
+       "le_dijiste": "Tengo estas opciones:\n1. CARTULINA VERDE OSCURO\n2. CARTULINA VERDE PASTEL\n¿Cuál querés?",
+       "preguntadas": [],
+       "espera": false,
+       "cerrado": true
+      }
+     ],
+     "llamadas": {
+      "interpretar": 1,
+      "filtrar": 1,
+      "facetas": 0
+     }
+    }
+   },
+   "llamadas": [
+    {
+     "dependencia": "interpretar_",
+     "args": [
+      "m2"
+     ],
+     "kwargs": {
+      "abiertos": [
+       {
+        "texto": "cartulina verde",
+        "le_dijiste": "Tengo estas opciones:\n1. CARTULINA VERDE OSCURO\n2. CARTULINA VERDE PASTEL\n¿Cuál querés?"
+       }
+      ],
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    },
+    {
+     "dependencia": "filtrar_",
+     "args": [
+      "cartulina verde / verde / pastel",
+      [
+       {
+        "producto_id": 1,
+        "nombre": "CARTULINA VERDE OSCURO"
+       },
+       {
+        "producto_id": 2,
+        "nombre": "CARTULINA VERDE PASTEL"
+       }
+      ]
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    },
+    {
+     "dependencia": "stock_",
+     "args": [
+      [
+       2
+      ]
+     ],
+     "kwargs": {}
+    }
+   ]
+  }
+ ],
+ "resuelto_mientras_esperaba": [
+  {
+   "mensaje": "m1",
+   "respuesta": {
+    "texto": "Tengo estas opciones:\n1. CARTULINA VERDE OSCURO\n2. CARTULINA VERDE PASTEL\n¿Cuál querés?",
+    "acciones": [
+     {
+      "pedido": 0,
+      "texto": "cartulina verde",
+      "slots": {
+       "tipo": null,
+       "marca": null,
+       "color": null
+      },
+      "candidatos": [
+       {
+        "producto_id": 1
+       },
+       {
+        "producto_id": 2
+       }
+      ],
+      "accion": "listar",
+      "opciones": [
+       1,
+       2
+      ],
+      "ids_inventados": []
+     }
+    ],
+    "llamadas_llm": 3,
+    "latencia_s": 1.5,
+    "termina": false,
+    "busquedas": [
+     {
+      "pedido": 0,
+      "texto": "cartulina verde",
+      "ids": [
+       1,
+       2
+      ]
+     },
+     {
+      "pedido": 1,
+      "texto": "birome",
+      "ids": [
+       9,
+       11
+      ]
+     }
+    ],
+    "uso": {
+     "entrada": 300,
+     "salida": 15,
+     "sin_uso": 0
+    },
+    "avisos": [],
+    "estado": {
+     "pedidos": [
+      {
+       "pedido": 0,
+       "texto": "cartulina verde",
+       "slots": {
+        "tipo": null,
+        "marca": null,
+        "color": null
+       },
+       "candidatos": [
+        1,
+        2
+       ],
+       "le_dijiste": "Tengo estas opciones:\n1. CARTULINA VERDE OSCURO\n2. CARTULINA VERDE PASTEL\n¿Cuál querés?",
+       "preguntadas": [],
+       "espera": false,
+       "cerrado": false
+      },
+      {
+       "pedido": 1,
+       "texto": "birome",
+       "slots": {
+        "tipo": null,
+        "marca": null,
+        "color": null
+       },
+       "candidatos": [
+        9,
+        11
+       ],
+       "le_dijiste": null,
+       "preguntadas": [],
+       "espera": true,
+       "cerrado": false
+      }
+     ],
+     "llamadas": {
+      "interpretar": 1,
+      "filtrar": 2,
+      "facetas": 0
+     }
+    }
+   },
+   "llamadas": [
+    {
+     "dependencia": "interpretar_",
+     "args": [
+      "m1"
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    },
+    {
+     "dependencia": "buscar_",
+     "args": [
+      {
+       "texto": "cartulina verde"
+      }
+     ],
+     "kwargs": {
+      "k": 10
+     }
+    },
+    {
+     "dependencia": "filtrar_",
+     "args": [
+      "cartulina verde",
+      [
+       {
+        "producto_id": 1,
+        "nombre": "CARTULINA VERDE OSCURO"
+       },
+       {
+        "producto_id": 2,
+        "nombre": "CARTULINA VERDE PASTEL"
+       }
+      ]
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    },
+    {
+     "dependencia": "buscar_",
+     "args": [
+      {
+       "texto": "birome"
+      }
+     ],
+     "kwargs": {
+      "k": 10
+     }
+    },
+    {
+     "dependencia": "filtrar_",
+     "args": [
+      "birome",
+      [
+       {
+        "producto_id": 9,
+        "nombre": "BIROME NEGRA"
+       },
+       {
+        "producto_id": 11,
+        "nombre": "BIROME AZUL"
+       }
+      ]
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    }
+   ]
+  },
+  {
+   "mensaje": "m2",
+   "respuesta": {
+    "texto": "Tengo BIROME NEGRA, disponible.",
+    "acciones": [
+     {
+      "pedido": 1,
+      "texto": "birome / negra",
+      "slots": {
+       "tipo": null,
+       "marca": null,
+       "color": null
+      },
+      "candidatos": [
+       {
+        "producto_id": 9
+       }
+      ],
+      "accion": "responder",
+      "producto_id": 9,
+      "disponible": true,
+      "stock": 10.0,
+      "id_inventado": false,
+      "disponible_falso": false
+     }
+    ],
+    "llamadas_llm": 2,
+    "latencia_s": 1.0,
+    "termina": false,
+    "busquedas": [],
+    "uso": {
+     "entrada": 200,
+     "salida": 10,
+     "sin_uso": 0
+    },
+    "avisos": [],
+    "estado": {
+     "pedidos": [
+      {
+       "pedido": 0,
+       "texto": "cartulina verde",
+       "slots": {
+        "tipo": null,
+        "marca": null,
+        "color": null
+       },
+       "candidatos": [
+        1,
+        2
+       ],
+       "le_dijiste": "Tengo estas opciones:\n1. CARTULINA VERDE OSCURO\n2. CARTULINA VERDE PASTEL\n¿Cuál querés?",
+       "preguntadas": [],
+       "espera": false,
+       "cerrado": false
+      },
+      {
+       "pedido": 1,
+       "texto": "birome / negra",
+       "slots": {
+        "tipo": null,
+        "marca": null,
+        "color": null
+       },
+       "candidatos": [
+        9
+       ],
+       "le_dijiste": null,
+       "preguntadas": [],
+       "espera": true,
+       "cerrado": true
+      }
+     ],
+     "llamadas": {
+      "interpretar": 1,
+      "filtrar": 1,
+      "facetas": 0
+     }
+    }
+   },
+   "llamadas": [
+    {
+     "dependencia": "interpretar_",
+     "args": [
+      "m2"
+     ],
+     "kwargs": {
+      "abiertos": [
+       {
+        "texto": "cartulina verde",
+        "le_dijiste": "Tengo estas opciones:\n1. CARTULINA VERDE OSCURO\n2. CARTULINA VERDE PASTEL\n¿Cuál querés?"
+       },
+       {
+        "texto": "birome",
+        "le_dijiste": null
+       }
+      ],
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    },
+    {
+     "dependencia": "filtrar_",
+     "args": [
+      "birome / negra",
+      [
+       {
+        "producto_id": 9,
+        "nombre": "BIROME NEGRA"
+       },
+       {
+        "producto_id": 11,
+        "nombre": "BIROME AZUL"
+       }
+      ]
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    },
+    {
+     "dependencia": "stock_",
+     "args": [
+      [
+       9
+      ]
+     ],
+     "kwargs": {}
+    }
+   ]
+  },
+  {
+   "mensaje": "m3",
+   "respuesta": {
+    "texto": "Tengo CARTULINA VERDE PASTEL, disponible.",
+    "acciones": [
+     {
+      "pedido": 0,
+      "texto": "cartulina verde / la pastel",
+      "slots": {
+       "tipo": null,
+       "marca": null,
+       "color": null
+      },
+      "candidatos": [
+       {
+        "producto_id": 2
+       }
+      ],
+      "accion": "responder",
+      "producto_id": 2,
+      "disponible": true,
+      "stock": 10.0,
+      "id_inventado": false,
+      "disponible_falso": false
+     }
+    ],
+    "llamadas_llm": 2,
+    "latencia_s": 1.0,
+    "termina": true,
+    "busquedas": [],
+    "uso": {
+     "entrada": 200,
+     "salida": 10,
+     "sin_uso": 0
+    },
+    "avisos": [],
+    "estado": {
+     "pedidos": [
+      {
+       "pedido": 0,
+       "texto": "cartulina verde / la pastel",
+       "slots": {
+        "tipo": null,
+        "marca": null,
+        "color": null
+       },
+       "candidatos": [
+        2
+       ],
+       "le_dijiste": "Tengo estas opciones:\n1. CARTULINA VERDE OSCURO\n2. CARTULINA VERDE PASTEL\n¿Cuál querés?",
+       "preguntadas": [],
+       "espera": false,
+       "cerrado": true
+      },
+      {
+       "pedido": 1,
+       "texto": "birome / negra",
+       "slots": {
+        "tipo": null,
+        "marca": null,
+        "color": null
+       },
+       "candidatos": [
+        9
+       ],
+       "le_dijiste": null,
+       "preguntadas": [],
+       "espera": true,
+       "cerrado": true
+      }
+     ],
+     "llamadas": {
+      "interpretar": 1,
+      "filtrar": 1,
+      "facetas": 0
+     }
+    }
+   },
+   "llamadas": [
+    {
+     "dependencia": "interpretar_",
+     "args": [
+      "m3"
+     ],
+     "kwargs": {
+      "abiertos": [
+       {
+        "texto": "cartulina verde",
+        "le_dijiste": "Tengo estas opciones:\n1. CARTULINA VERDE OSCURO\n2. CARTULINA VERDE PASTEL\n¿Cuál querés?"
+       }
+      ],
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    },
+    {
+     "dependencia": "filtrar_",
+     "args": [
+      "cartulina verde / la pastel",
+      [
+       {
+        "producto_id": 1,
+        "nombre": "CARTULINA VERDE OSCURO"
+       },
+       {
+        "producto_id": 2,
+        "nombre": "CARTULINA VERDE PASTEL"
+       }
+      ]
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    },
+    {
+     "dependencia": "stock_",
+     "args": [
+      [
+       2
+      ]
+     ],
+     "kwargs": {}
+    }
+   ]
+  }
+ ],
+ "gracias_despues_de_una_pregunta": [
+  {
+   "mensaje": "cuaderno",
+   "respuesta": {
+    "texto": "¿Qué color buscás? Tengo rojo, azul, verde.",
+    "acciones": [
+     {
+      "pedido": 0,
+      "texto": "cuaderno",
+      "slots": {
+       "tipo": null,
+       "marca": null,
+       "color": null
+      },
+      "candidatos": [
+       {
+        "producto_id": 3
+       },
+       {
+        "producto_id": 4
+       },
+       {
+        "producto_id": 5
+       },
+       {
+        "producto_id": 6
+       },
+       {
+        "producto_id": 7
+       },
+       {
+        "producto_id": 8
+       }
+      ],
+      "accion": "preguntar",
+      "faceta": "color",
+      "valores": [
+       "rojo",
+       "azul",
+       "verde"
+      ],
+      "separacion": 2.0
+     }
+    ],
+    "llamadas_llm": 3,
+    "latencia_s": 1.5,
+    "termina": false,
+    "busquedas": [
+     {
+      "pedido": 0,
+      "texto": "cuaderno",
+      "ids": [
+       3,
+       4,
+       5,
+       6,
+       7,
+       8
+      ]
+     }
+    ],
+    "uso": {
+     "entrada": 300,
+     "salida": 15,
+     "sin_uso": 0
+    },
+    "avisos": [],
+    "estado": {
+     "pedidos": [
+      {
+       "pedido": 0,
+       "texto": "cuaderno",
+       "slots": {
+        "tipo": null,
+        "marca": null,
+        "color": null
+       },
+       "candidatos": [
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+       ],
+       "le_dijiste": "¿Qué color buscás? Tengo rojo, azul, verde.",
+       "preguntadas": [
+        "color"
+       ],
+       "espera": false,
+       "cerrado": false
+      }
+     ],
+     "llamadas": {
+      "interpretar": 1,
+      "filtrar": 1,
+      "facetas": 1
+     }
+    }
+   },
+   "llamadas": [
+    {
+     "dependencia": "interpretar_",
+     "args": [
+      "cuaderno"
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    },
+    {
+     "dependencia": "buscar_",
+     "args": [
+      {
+       "texto": "cuaderno"
+      }
+     ],
+     "kwargs": {
+      "k": 10
+     }
+    },
+    {
+     "dependencia": "filtrar_",
+     "args": [
+      "cuaderno",
+      [
+       {
+        "producto_id": 3,
+        "nombre": "CUADERNO ROJO A4"
+       },
+       {
+        "producto_id": 4,
+        "nombre": "CUADERNO AZUL A4"
+       },
+       {
+        "producto_id": 5,
+        "nombre": "CUADERNO VERDE A4"
+       },
+       {
+        "producto_id": 6,
+        "nombre": "CUADERNO ROJO A5"
+       },
+       {
+        "producto_id": 7,
+        "nombre": "CUADERNO AZUL A5"
+       },
+       {
+        "producto_id": 8,
+        "nombre": "CUADERNO VERDE A5"
+       }
+      ]
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    },
+    {
+     "dependencia": "productos_",
+     "args": [
+      [
+       3,
+       4,
+       5,
+       6,
+       7,
+       8
+      ]
+     ],
+     "kwargs": {}
+    },
+    {
+     "dependencia": "facetas_",
+     "args": [
+      [
+       {
+        "producto_id": 3,
+        "nombre": "CUADERNO ROJO A4"
+       },
+       {
+        "producto_id": 4,
+        "nombre": "CUADERNO AZUL A4"
+       },
+       {
+        "producto_id": 5,
+        "nombre": "CUADERNO VERDE A4"
+       },
+       {
+        "producto_id": 6,
+        "nombre": "CUADERNO ROJO A5"
+       },
+       {
+        "producto_id": 7,
+        "nombre": "CUADERNO AZUL A5"
+       },
+       {
+        "producto_id": 8,
+        "nombre": "CUADERNO VERDE A5"
+       }
+      ]
+     ],
+     "kwargs": {
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    }
+   ]
+  },
+  {
+   "mensaje": "gracias",
+   "respuesta": {
+    "texto": "¿Qué color buscás? Tengo rojo, azul, verde.",
+    "acciones": [
+     {
+      "pedido": 0,
+      "texto": "cuaderno",
+      "slots": {
+       "tipo": null,
+       "marca": null,
+       "color": null
+      },
+      "candidatos": [
+       {
+        "producto_id": 3
+       },
+       {
+        "producto_id": 4
+       },
+       {
+        "producto_id": 5
+       },
+       {
+        "producto_id": 6
+       },
+       {
+        "producto_id": 7
+       },
+       {
+        "producto_id": 8
+       }
+      ],
+      "accion": "preguntar",
+      "faceta": "color",
+      "valores": [
+       "rojo",
+       "azul",
+       "verde"
+      ],
+      "separacion": 2.0
+     }
+    ],
+    "llamadas_llm": 1,
+    "latencia_s": 0.5,
+    "termina": false,
+    "busquedas": [],
+    "uso": {
+     "entrada": 100,
+     "salida": 5,
+     "sin_uso": 0
+    },
+    "avisos": [
+     "nada nuevo: se repite lo pendiente del pedido 0"
+    ],
+    "estado": {
+     "pedidos": [
+      {
+       "pedido": 0,
+       "texto": "cuaderno",
+       "slots": {
+        "tipo": null,
+        "marca": null,
+        "color": null
+       },
+       "candidatos": [
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+       ],
+       "le_dijiste": "¿Qué color buscás? Tengo rojo, azul, verde.",
+       "preguntadas": [
+        "color"
+       ],
+       "espera": false,
+       "cerrado": false
+      }
+     ],
+     "llamadas": {
+      "interpretar": 1,
+      "filtrar": 0,
+      "facetas": 0
+     }
+    }
+   },
+   "llamadas": [
+    {
+     "dependencia": "interpretar_",
+     "args": [
+      "gracias"
+     ],
+     "kwargs": {
+      "abiertos": [
+       {
+        "texto": "cuaderno",
+        "le_dijiste": "¿Qué color buscás? Tengo rojo, azul, verde."
+       }
+      ],
+      "modelo": "groq:qwen/qwen3.8-27b",
+      "completar_uso": true
+     }
+    }
+   ]
+  }
+ ]
+}
