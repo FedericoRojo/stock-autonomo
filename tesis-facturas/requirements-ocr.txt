@@ -5,11 +5,15 @@
 # segundos por factura, y la salida se cachea, así que se paga una vez por imagen.
 # Para GPU haría falta `paddlepaddle-gpu` + CUDA, y no vale la pena para un
 # corpus de seis facturas.
+#
+# Paddle y lxml van sin versión: el entorno con el que se probó el repo unificado
+# no tiene el pipeline A instalado, así que no hay una versión probada que
+# fijar. Lo demás va fijado igual que en los otros requirements.
 -r requirements.txt
 
 paddlepaddle
 paddleocr[all]
-numpy
-pillow
 lxml
-openai
+numpy==2.5.5
+pillow==13.0.0
+openai==3.60.0

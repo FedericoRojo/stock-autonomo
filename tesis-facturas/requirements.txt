@@ -1,8 +1,13 @@
 # Base: lo que necesita `nucleo/` — el contrato, el ground truth y la medición.
-# Con esto solo ya se corre `tests/` y se mide el corpus replayeando salidas
-# guardadas, sin GPU y sin API key. Los pipelines agregan lo suyo encima:
+# Con esto solo ya se corren `tests.test_fusion` y `tests.test_iva`, y se mide
+# el corpus replayeando salidas guardadas, sin GPU y sin API key.
+# `tests.test_estandarizar` importa `ocr/diagnostico.py`, que usa PIL: ese pide
+# además `pillow` y `numpy` (vienen con requirements-ocr.txt).
+# Los pipelines agregan lo suyo encima:
 #
 #     pip install -r requirements-ocr.txt    # pipeline A
 #     pip install -r requirements-llm.txt    # pipeline B
-pandas
-pydantic>=2
+#
+# Las versiones están fijadas: son las del entorno con el que se probó el repo.
+pandas==3.1.1
+pydantic==2.14.4

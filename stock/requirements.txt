@@ -8,15 +8,28 @@
 # directorio desde el que corras pip, y eso rompe el día que el deploy clone el
 # repo en otro lado.
 
-fastapi
-uvicorn[standard]
-python-multipart      # sin esto FastAPI no parsea multipart/form-data
-pillow                # achica las fotos de cámara que el proveedor rechaza por pesadas
+#
+# Las versiones están fijadas: son las del entorno con el que se probó el repo.
+
+fastapi==0.165.0
+uvicorn[standard]==0.55.0
+python-multipart==0.0.34      # sin esto FastAPI no parsea multipart/form-data
+pillow==13.0.0                # achica las fotos de cámara que el proveedor rechaza por pesadas
 
 # La base. `[binary]` trae libpq compilada en la rueda: sin eso, en Windows hay
 # que tener Postgres instalado localmente para compilar, que es justo lo que el
 # docker-compose evita.
-psycopg[binary]
+psycopg[binary]==3.3.9
+
+# Lo que trae el pipeline. El `pyproject.toml` de tesis-facturas no fija
+# versiones; si quedan instaladas acá primero, el editable las encuentra y no
+# trae otras.
+pandas==3.1.1
+pydantic==2.14.4
+openai==3.60.0
 
 # Los tests. No necesitan la base: `python -m pytest` desde esta carpeta.
-pytest
+# `httpx` lo usan el `TestClient` de FastAPI y `test_alfa.py`; antes llegaba
+# de rebote con openai, y las versiones nuevas ya no lo traen.
+pytest==9.2.0
+httpx==0.29.0

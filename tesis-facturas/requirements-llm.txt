@@ -4,4 +4,4 @@
 # no hay paddle. Instala en segundos. Necesita `NANO_GPT_API_KEY` en el entorno.
 -r requirements.txt
 
-openai
+openai==3.60.0
