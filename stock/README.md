@@ -26,6 +26,10 @@ GET  /facturas/{id}     la misma respuesta, sin llamar al modelo;
 GET  /facturas/{id}/candidatos?k=5   un top-k de productos por renglón
 POST /facturas/{id}/confirmar        cada renglón decidido; todo o nada
 GET  /productos?q=cinta%2020%20mm    búsqueda manual en el catálogo
+
+POST /chat/mensaje      {"texto": "..."} -> la respuesta del chat: β, o α2
+                        con SISTEMA_CHAT=alfa2 en el .env
+POST /chat/reset        cierra la conversación; la próxima empieza de cero
 ```
 
 ```json
@@ -201,11 +205,13 @@ uvicorn app.main:app --reload
 ```
 
 El editable install es un puntero a `../tesis-facturas`, no una copia: lo que
-edites en el pipeline se ve acá en el acto. **El repo del pipeline tiene que estar
-en esta misma máquina**, porque `extraer_factura` corre dentro de este proceso.
+edites en el pipeline se ve acá en el acto. El pipeline es la carpeta de al lado
+en este mismo repo, y `extraer_factura` corre dentro de este proceso.
 
-La `NVIDIA_API_KEY` puede ir en el `.env` de acá o en el de `tesis-facturas`. Si
-está en los dos, gana el de acá.
+Las claves son tres: `NANO_GPT_API_KEY` (la lectura de la factura),
+`NVIDIA_API_KEY` (atributos y embeddings) y `GROQ_API_KEY` (el chat). Las tres
+pueden ir en el `.env` de acá. Las dos primeras también pueden ir en el de
+`tesis-facturas`; si están en los dos, gana el de acá.
 
 ### La base
 
@@ -340,9 +346,9 @@ tamaño de lote— es `python -m scripts.atributos --modo modulo --lote 1
 
 - **Tarda.** Una hoja son ~75s, dos hojas ~5min, porque las llamadas son
   secuenciales, más ~30–80 s de atributos. La request se queda esperando: no
-  hay jobs en background. Cuando
-  haya frontend esto se convierte en `202` + polling, y el `id` de la respuesta ya
-  es el handle que hace falta para eso.
+  hay jobs en background, y la app espera la respuesta. Pasarlo a `202` +
+  polling queda como mejora, y el `id` de la respuesta ya es el handle que
+  hace falta para eso.
 - **HEIC.** Un iPhone puede mandar `image/heic`. Se acepta y se guarda, pero el
   modelo probablemente no lo lea y vas a ver el aviso de "no traía JSON
   parseable". Convertir del lado del frontend, o acá, cuando aparezca el caso.
@@ -447,15 +453,27 @@ app/
                    `buscar()` de nuevo por renglón, en orden, para que el log
                    sea reproducible. Lo llama el endpoint y el banco.
 
-  conversacion/    la búsqueda para lo que escribe un cliente. Todavía sin
-                   endpoint: la usan los scripts de medición y los tests.
+  conversacion/    la búsqueda para lo que escribe un cliente. La usan el chat
+                   (`/chat/mensaje`), los scripts de medición y los tests.
     interpretar.py un mensaje → la lista de pedidos, sin el relleno (LLM).
+    filtrar.py     un pedido y los candidatos de la búsqueda → los que encajan
+                   (LLM).
     embeddings.py  texto → vector con el modelo de embeddings de NVIDIA, con
                    caché en data/embeddings/. Completa `producto.embedding`
                    para el script y para confirmar (en segundo plano).
     buscar_cliente.py  un pedido → candidatos: la búsqueda léxica de
                    `catalogo/buscar.py` y la vectorial, fusionadas con RRF.
     facetas.py     los candidatos de una consulta → en qué difieren.
+    beta.py        β: un pipeline con estado por pedido, donde el código decide
+                   qué hacer y el LLM sólo interpreta. Es el que usa el chat.
+    alfa.py        α: un agente LLM con herramientas que decide todo. La línea
+                   de base.
+    alfa2.py       α2: el mismo agente libre, con el arnés de un agente real
+                   (historial completo, herramienta obligatoria).
+    chat.py        el chat del celular: una conversación a la vez, con β o α2.
+    simulacion.py  hacer conversar un guion de cliente con un sistema.
+    registro.py    escribir y leer una conversación, turno por turno, en la
+                   base: lo que después se mide.
 
   Los imports van en un solo sentido: base ← catalogo ← facturas y
   conversacion ← main/esquemas. facturas y conversacion no se importan entre sí.
