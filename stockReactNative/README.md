@@ -1,56 +1,78 @@
-# Welcome to your Expo app 👋
+# stockReactNative
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+La app del celular de [stock-autonomo](../README.md). Desde la pantalla de
+inicio se elige uno de dos flujos: **cargar una factura** o **el chat**. Toda la
+lógica está en el backend de [`stock/`](../stock/README.md); la app saca las
+fotos, muestra lo que devuelve el server y manda lo que decide la persona.
 
-## Get started
+Hecha con Expo (SDK 57), expo-router y TypeScript, sin librerías de UI aparte:
+los estilos son `StyleSheet` de React Native.
 
-1. Install dependencies
+## Pantallas
 
-   ```bash
-   npm install
-   ```
+Cada archivo de `src/app/` es una pantalla (expo-router), y todas viven en un
+solo `Stack`.
 
-2. Start the app
+| Ruta | Qué hace |
+|---|---|
+| `index` | El inicio: elegir cargar una factura o abrir el chat. |
+| `factura/` | Elegir el proveedor, sacar las fotos de las hojas en orden y mandarlas (`POST /facturas`). |
+| `factura/resultado` | Lo que leyó el modelo, renglón por renglón. |
+| `factura/confirmar` | Para cada renglón, el producto que propone el sistema, otros candidatos, buscar a mano o crear uno nuevo con sus atributos. Se confirma todo junto. |
+| `factura/confirmada` | El resumen de lo que se escribió en la base. |
+| `chat` | Un chat tipo WhatsApp contra el sistema de búsqueda. Las listas se contestan escribiendo ("la 2", "la verde"). **Resetear** empieza una conversación nueva. |
 
-   ```bash
-   npx expo start
-   ```
+La factura en curso vive en un Context (`src/factura/contexto.tsx`), porque
+cada paso es una pantalla aparte. La conversación del chat vive en el server:
+la pantalla sólo muestra las burbujas.
 
-In the output, you'll find options to open the app in a
+## Cómo encuentra al server
 
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
+No hace falta configurar ninguna IP. La app usa la misma PC desde la que Expo
+le sirvió el bundle, en el puerto 8000, así que sigue andando al cambiar de
+wifi (ver `urlServer` en `src/api.ts`).
 
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
+Para apuntar a un server que no corre en esa PC está `EXPO_PUBLIC_API_URL` en
+un `.env.local` (ver `.env.example`). Cambiarlo pide un reload completo de la
+app.
 
-## Get a fresh project
+## Correr
 
-When you're ready, run:
+Con el backend de `stock/` levantado y escuchando en todas las interfaces
+(`uvicorn app.main:app --reload --host 0.0.0.0`):
 
 ```bash
-npm run reset-project
+npm install
+npx expo start        # y escanear el QR con Expo Go
 ```
 
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
+- **Expo Go tiene que ser de la misma versión del SDK** (57). Si no coincide,
+  la app no abre.
+- **Por cable, si el wifi no deja llegar a la PC:** `adb reverse tcp:8081
+  tcp:8081` y `adb reverse tcp:8000 tcp:8000` (el bundle y el server), y
+  arrancar Expo con `--localhost`. Así el `localhost` del teléfono es la PC.
+  En Windows hace falta además que Metro escuche en IPv4:
 
-### Other setup steps
+  ```powershell
+  $env:NODE_OPTIONS="--dns-result-order=ipv4first"; npx expo start --localhost
+  ```
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+```bash
+npx expo lint         # lint
+npx tsc --noEmit      # chequeo de tipos
+```
 
-## Learn more
+## Estructura
 
-To learn more about developing your project with Expo, look at the following resources:
-
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
-
-## Join the community
-
-Join our community of developers creating universal apps.
-
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+```
+src/
+  app/           las pantallas (las rutas de la tabla de arriba)
+  factura/       los componentes y la lógica del flujo de carga
+                 (captura de fotos, Context, renglones, formulario de atributos)
+  chat/          la burbuja del chat
+  componentes/   lo compartido: botón, barra inferior fija, el manejo
+                 del teclado en los formularios
+  api.ts         las llamadas al server: `fetch` y los errores de FastAPI legibles
+  tipos.ts       los tipos de las respuestas del server
+  estilos.ts     los estilos comunes
+```
